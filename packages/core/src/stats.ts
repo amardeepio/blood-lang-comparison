@@ -1,4 +1,4 @@
-import type { CellResult, RunRecord, Summary } from "./types.ts";
+import type { CellResult, LanguageId, RunRecord, Summary } from "./types.ts";
 
 export const BOOTSTRAP_ITERATIONS = 2000;
 
@@ -115,7 +115,7 @@ export function analyzeRun(run: RunRecord): RunRecord {
 
   const buckets = new Map<string, CellResult[]>();
   for (const cell of cells) {
-    const key = `${cell.benchmark}:${cell.threads}`;
+    const key = `${cell.tier ?? "native"}:${cell.benchmark}:${cell.threads}`;
     const bucket = buckets.get(key) ?? [];
     bucket.push(cell);
     buckets.set(key, bucket);
@@ -131,15 +131,18 @@ export function analyzeRun(run: RunRecord): RunRecord {
         continue;
       }
       cell.speedupVsC = ref.summary.medianNs / cell.summary.medianNs;
+      // speedupVsC = C / language, so the paired bootstrap must resample
+      // (treatment = C, reference = language) to stay in the same direction.
       cell.speedupCiVsC =
         cell.language === "c"
           ? [1, 1]
-          : bootstrapRatioCi(ref.samplesNs, cell.samplesNs);
+          : bootstrapRatioCi(cell.samplesNs, ref.samplesNs);
     }
   }
 
-  for (const benchmark of new Set(cells.map((c) => c.benchmark))) {
-    const ok = cells.filter((c) => c.benchmark === benchmark && c.status === "ok");
+  const groups = new Set(cells.map((c) => `${c.tier ?? "native"}:${c.benchmark}`));
+  for (const group of groups) {
+    const ok = cells.filter((c) => `${c.tier ?? "native"}:${c.benchmark}` === group && c.status === "ok");
     if (ok.length === 0) continue;
     const checksums = new Set(ok.map((c) => c.checksum).filter(Boolean));
     const parity = checksums.size === 1 ? "pass" : "fail";
@@ -147,4 +150,103 @@ export function analyzeRun(run: RunRecord): RunRecord {
   }
 
   return { ...run, cells };
+}
+
+export interface AverageSpeed {
+  /** Geometric mean of per-kernel speedups (baseline median ÷ language median). The baseline is always 1. */
+  value: number;
+  /** Kernels included in this average (both the baseline and the language succeeded). */
+  count: number;
+  /** Benchmarks present in this receipt for the tier. */
+  total: number;
+}
+
+function okMedian(
+  run: RunRecord,
+  benchmark: string,
+  language: LanguageId,
+  threads: number,
+  tier?: string,
+): number | undefined {
+  const cell = run.cells.find(
+    (c) =>
+      c.benchmark === benchmark &&
+      c.language === language &&
+      c.threads === threads &&
+      (tier === undefined || c.tier === tier) &&
+      c.status === "ok" &&
+      c.summary !== undefined,
+  );
+  return cell?.summary?.medianNs;
+}
+
+/**
+ * Overall speed score used by the dashboard, README chart and insights.
+ * Each kernel contributes baseline_median / language_median; the average is
+ * geometric so ratios are weighted equally on a multiplicative scale. Higher
+ * is better and the chosen baseline is the 1.00× baseline. Missing or failed
+ * cells are excluded per language.
+ */
+export function averageSpeedVs(
+  run: RunRecord,
+  language: LanguageId,
+  baseline: LanguageId,
+  threads: number,
+  tier?: string,
+): AverageSpeed | undefined {
+  const present = [
+    ...new Set(run.cells.filter((cell) => tier === undefined || cell.tier === tier).map((cell) => cell.benchmark)),
+  ];
+  const ratios: number[] = [];
+  for (const benchmark of present) {
+    const baselineMedian = okMedian(run, benchmark, baseline, threads, tier);
+    if (baselineMedian === undefined) continue;
+    if (language === baseline) {
+      ratios.push(1);
+      continue;
+    }
+    const langMedian = okMedian(run, benchmark, language, threads, tier);
+    if (langMedian === undefined) continue;
+    ratios.push(baselineMedian / langMedian);
+  }
+  if (ratios.length === 0) return undefined;
+  const value =
+    language === baseline
+      ? 1
+      : Math.exp(ratios.reduce((sum, ratio) => sum + Math.log(ratio), 0) / ratios.length);
+  return { value, count: ratios.length, total: present.length };
+}
+
+/** Convenience wrapper: overall speed score with C as the 1.00× baseline. */
+export function averageSpeedVsC(
+  run: RunRecord,
+  language: LanguageId,
+  threads: number,
+  tier?: string,
+): AverageSpeed | undefined {
+  return averageSpeedVs(run, language, "c", threads, tier);
+}
+
+export interface SymmetricRatioScale {
+  step: number;
+  bound: number;
+  ticks: number[];
+}
+
+/**
+ * A readable diverging scale for values clustered around a 1.00× baseline.
+ * Picks a symmetric nice range around 1.00 with ~30% headroom and about four
+ * to eight ticks. Presentation only; values are never transformed.
+ */
+export function symmetricRatioScale(maxDeviation: number): SymmetricRatioScale {
+  const target = Math.max(0.02, maxDeviation * 1.3);
+  const steps = [0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1];
+  const step = steps.find((candidate) => candidate >= target / 3) ?? 1;
+  let n = Math.max(1, Math.ceil(target / step));
+  // Keep the lower bound non-negative: the axis may reach 0× but never below.
+  if (n * step > 1) n = Math.max(1, Math.floor(1 / step));
+  const bound = n * step;
+  const ticks: number[] = [];
+  for (let k = -n; k <= n; k++) ticks.push(Math.round((1 + k * step) * 1e6) / 1e6);
+  return { step, bound, ticks };
 }

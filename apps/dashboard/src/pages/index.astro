@@ -3,12 +3,16 @@ import Layout from "../layouts/Layout.astro";
 import BarChart from "../components/BarChart.astro";
 import ScalingChart from "../components/ScalingChart.astro";
 import ResultsTable from "../components/ResultsTable.astro";
+import AverageChart from "../components/AverageChart.astro";
+import BenchmarkMeanings from "../components/BenchmarkMeanings.astro";
+import Conclusion from "../components/Conclusion.astro";
 import {
   BENCHMARK_INFO,
   LANGUAGE_INFO,
   LANGUAGE_ORDER,
   aaNoise,
   benchmarks,
+  cellFor,
   formatBenchmarkSize,
   formatDate,
   formatDuration,
@@ -25,7 +29,7 @@ import {
 } from "../lib/data.ts";
 
 const metricOptions: { id: Metric; label: string }[] = [
-  { id: "relative", label: "× slower than fastest" },
+  { id: "relative", label: "× speed vs fastest" },
   { id: "time", label: "Median wall time" },
   { id: "throughput", label: "Work rate" },
 ];
@@ -38,7 +42,7 @@ const loadBefore = run.loadBefore?.length
 const protocol = `${run.samplesRequested} samples · ${run.threads.length} thread counts${run.quick ? " · smaller quick inputs" : ""}`;
 const findings = insights();
 const benchSize = (bench: (typeof benchmarks)[number]) =>
-  run.cells.find((c) => c.benchmark === bench)?.size ?? 0;
+  cellFor(bench, "c", 1)?.size ?? run.cells.find((c) => c.benchmark === bench)?.size ?? 0;
 
 function peakScaling(bench: (typeof benchmarks)[number]) {
   let best: { language: (typeof LANGUAGE_ORDER)[number]; speedup: number; threads: number } | undefined;
@@ -74,11 +78,11 @@ function peakScaling(bench: (typeof benchmarks)[number]) {
       <div class="hero-copy">
         <h1 id="hero-title">
           <span>Four compilers.</span>
-          <span>Five kernels.</span>
+          <span>Nine kernels.</span>
           <span class="hero-em">Same silicon.</span>
         </h1>
         <p class="hero-lede">
-          C, C++, Rust and Blood, each handed the same five problems and the same Apple M4. No BLAS, no hand-written
+          C, C++, Rust, Blood, Go, Python and TypeScript, each handed the same nine problems and the same Apple M4. No BLAS, no hand-written
           SIMD, no unsafe. The question is simple: who gets to the answer fastest, and how much of that lead survives
           when the work spreads across cores?
         </p>
@@ -141,7 +145,7 @@ function peakScaling(bench: (typeof benchmarks)[number]) {
           <h2 id="scoreboard-title">The scoreboard</h2>
         </div>
         <p>
-          Five kernels, four languages, one panel each. Switch the worker count or the measure; the fastest result in
+          Nine kernels, seven languages, one panel each. Switch the worker count or the measure; the fastest result in
           every panel is marked. Hover or read the table for exact milliseconds and uncertainty.
         </p>
       </div>
@@ -187,6 +191,8 @@ function peakScaling(bench: (typeof benchmarks)[number]) {
         </div>
       </div>
 
+      <AverageChart />
+
       <div class="score-grid">
         {
           benchmarks.map((bench, idx) => {
@@ -194,7 +200,7 @@ function peakScaling(bench: (typeof benchmarks)[number]) {
             const fastestSingle = modeFastest(bench, "single");
             const fastestMulti = modeFastest(bench, "multi");
             const peak = peakScaling(bench);
-            const wide = idx === 4;
+            const wide = idx === benchmarks.length - 1 && benchmarks.length % 2 === 1;
             return (
               <article class:list={["bench-panel", { "bench-panel--wide": wide }]}>
                 <div class="bench-head">
@@ -272,6 +278,8 @@ function peakScaling(bench: (typeof benchmarks)[number]) {
         </section>
       )
     }
+
+    <BenchmarkMeanings />
 
     <section class="scaling-section" aria-labelledby="scaling-title">
       <div class="section-head">
@@ -367,6 +375,8 @@ function peakScaling(bench: (typeof benchmarks)[number]) {
         </section>
       )
     }
+
+    <Conclusion />
   </div>
   <script>
     import "../scripts/controls.ts";

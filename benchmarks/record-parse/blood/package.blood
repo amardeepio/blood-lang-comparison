@@ -1,0 +1,6 @@
+Package {
+    name: "record_parse_blood"
+    src: "."
+    entry: "bench_record_parse.main"
+    deps: []
+}

@@ -1,0 +1,43 @@
+---
+import { BENCHMARK_INFO } from "@bench/core";
+import { benchmarks } from "../lib/data.ts";
+---
+
+<section class="meanings-section" id="meanings" aria-labelledby="meanings-title">
+  <div class="section-head">
+    <div>
+      <h2 id="meanings-title">What these benchmarks mean</h2>
+    </div>
+    <p>
+      Each benchmark is a small, self-contained stress test aimed at a different part of the machine. The point is not
+      just to crown a winner — it is to see which kinds of work each language handles well.
+    </p>
+  </div>
+
+  <div class="meanings-grid">
+    {
+      benchmarks.map((bench) => {
+        const info = BENCHMARK_INFO[bench];
+        return (
+          <article class="meaning-card">
+            <div class="meaning-top">
+              <span class="meaning-index">{info.index}</span>
+              <span class="meaning-cat">{info.category}</span>
+            </div>
+            <h3>
+              <a href={`/benchmarks/${bench}/`}>{info.name}</a>
+            </h3>
+            <p class="meaning-measures">{info.measures}</p>
+            <p class="meaning-plain">{info.plain}</p>
+          </article>
+        );
+      })
+    }
+  </div>
+
+  <p class="meanings-note">
+    No single kernel tells the whole story: one may be limited by raw arithmetic, another by memory bandwidth, and
+    another by allocation or scheduling overhead. That is why the overall average counts every kernel once on a
+    multiplicative scale — a 2× win and a 2× loss balance out rather than one huge number dominating the result.
+  </p>
+</section>

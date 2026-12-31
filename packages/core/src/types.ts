@@ -1,19 +1,28 @@
-export type LanguageId = "c" | "cpp" | "rust" | "blood";
+export type LanguageId = "c" | "cpp" | "rust" | "blood" | "go" | "python" | "typescript";
+export type TierId = "native" | "scaled";
 
 export type BenchmarkId =
   | "matmul"
   | "mandelbrot"
   | "prime-factor"
   | "nbody"
-  | "merge-sort";
+  | "merge-sort"
+  | "binary-trees"
+  | "n-queens"
+  | "stream-triad"
+  | "record-parse";
 
-export const LANGUAGES: LanguageId[] = ["c", "cpp", "rust", "blood"];
+export const LANGUAGES: LanguageId[] = ["c", "cpp", "rust", "blood", "go", "python", "typescript"];
 export const BENCHMARK_IDS: BenchmarkId[] = [
   "matmul",
   "mandelbrot",
   "prime-factor",
   "nbody",
   "merge-sort",
+  "binary-trees",
+  "n-queens",
+  "stream-triad",
+  "record-parse",
 ];
 
 export interface LanguageInfo {
@@ -28,8 +37,13 @@ export interface BenchmarkInfo {
   id: BenchmarkId;
   name: string;
   index: string;
+  category: "compute" | "floating point" | "integer" | "memory" | "allocation" | "control flow" | "parsing";
   tagline: string;
   description: string;
+  /** Short plain-English label for what this kernel stresses. */
+  measures: string;
+  /** Friendly explanation of what a result on this kernel tells you. */
+  plain: string;
   workload: string;
   sizeParam: string;
   algorithm: string;
@@ -61,6 +75,7 @@ export interface BuildInfo {
 }
 
 export interface CellResult {
+  tier?: TierId;
   benchmark: BenchmarkId;
   language: LanguageId;
   threads: number;
@@ -79,6 +94,7 @@ export interface CellResult {
 }
 
 export interface AAControl {
+  tier?: TierId;
   benchmark: BenchmarkId;
   threads: number;
   aSamplesNs: number[];
@@ -112,18 +128,14 @@ export interface RunRecord {
   durationMs: number;
   quick: boolean;
   bunVersion: string;
+  tiers?: TierId[];
   samplesRequested: number;
   warmup: number;
   threads: number[];
   maxThreads: number;
   host: HostInfo;
   toolchains: Record<LanguageId, ToolchainInfo>;
-  commandPolicy: {
-    c: string;
-    cpp: string;
-    rust: string;
-    blood: string;
-  };
+  commandPolicy: Record<LanguageId, string>;
   builds: BuildInfo[];
   cells: CellResult[];
   aaControls: AAControl[];

@@ -7,6 +7,7 @@ import type {
   Summary,
 } from "@bench/core";
 import {
+  averageSpeedVs,
   BENCHMARK_INFO,
   BENCHMARK_ORDER,
   formatBenchmarkSize,
@@ -16,6 +17,13 @@ import {
 import raw from "../data/results.json";
 
 export const run = raw as unknown as RunRecord;
+/** The dashboard renders one tier at a time; prefer the scaled tier when present. */
+export const activeTier = run.tiers?.includes("scaled")
+  ? "scaled"
+  : (run.tiers?.[0] ?? ([...new Set(run.cells.map((c) => c.tier).filter(Boolean))][0] as string | undefined));
+export function inActiveTier(cell: { tier?: string }): boolean {
+  return activeTier === undefined || cell.tier === undefined || cell.tier === activeTier;
+}
 export const benchmarks = BENCHMARK_ORDER;
 export const languages = LANGUAGE_ORDER;
 export const modes = ["single", "multi"] as const;
@@ -25,6 +33,8 @@ export type Metric = (typeof metrics)[number];
 
 export const singleThreads = 1;
 export const multiThreads = run.maxThreads;
+/** Baseline language for the overall-average score and chart. */
+export const averageBaseline: LanguageId = "rust";
 
 export function threadsForMode(mode: Mode): number {
   return mode === "single" ? singleThreads : multiThreads;
@@ -40,7 +50,11 @@ export function cellFor(
   threads: number,
 ): CellResult | undefined {
   return run.cells.find(
-    (cell) => cell.benchmark === benchmark && cell.language === language && cell.threads === threads,
+    (cell) =>
+      inActiveTier(cell) &&
+      cell.benchmark === benchmark &&
+      cell.language === language &&
+      cell.threads === threads,
   );
 }
 
@@ -130,6 +144,14 @@ export function throughputFor(benchmark: BenchmarkId, ns: number, size: number):
       return { value: (size * 1_000_000_000) / ns, unit: "systems/s", shortUnit: "sys/s" };
     case "merge-sort":
       return { value: (size * 1000) / ns, unit: "Mkeys/s", shortUnit: "Mkeys/s" };
+    case "binary-trees":
+      return { value: (size * 1_000_000_000) / ns, unit: "trees/s", shortUnit: "trees/s" };
+    case "n-queens":
+      return { value: 1_000_000_000 / ns, unit: "boards/s", shortUnit: "boards/s" };
+    case "stream-triad":
+      return { value: (size * 48) / ns, unit: "G updates/s", shortUnit: "G upd/s" };
+    case "record-parse":
+      return { value: (size * 1000) / ns, unit: "Mrecords/s", shortUnit: "Mrec/s" };
   }
 }
 
@@ -183,27 +205,12 @@ export function multiSpeedup(benchmark: BenchmarkId, language: LanguageId): numb
   return single.medianNs / multi.medianNs;
 }
 
-export function geomeanVsC(language: LanguageId, threads: number): { value: number; count: number } | undefined {
-  if (language === "c") {
-    const count = languages.length
-      ? benchmarks.filter((b) => okSummary(cellFor(b, "c", threads))).length
-      : 0;
-    return count > 0 ? { value: 1, count } : undefined;
-  }
-  const ratios: number[] = [];
-  for (const benchmark of benchmarks) {
-    const cell = cellFor(benchmark, language, threads);
-    const c = okSummary(cellFor(benchmark, "c", threads));
-    const summary = okSummary(cell);
-    if (cell?.status === "ok" && cell.speedupVsC && c && summary) ratios.push(cell.speedupVsC);
-  }
-  if (ratios.length === 0) return undefined;
-  const value = Math.exp(ratios.reduce((acc, r) => acc + Math.log(r), 0) / ratios.length);
-  return { value, count: ratios.length };
+export function geomeanVsBaseline(language: LanguageId, threads: number): { value: number; count: number; total: number } | undefined {
+  return averageSpeedVs(run, language, averageBaseline, threads, activeTier);
 }
 
 export function winsAt(threads: number): Record<LanguageId, number> {
-  const wins: Record<LanguageId, number> = { c: 0, cpp: 0, rust: 0, blood: 0 };
+  const wins = Object.fromEntries(languages.map((l) => [l, 0])) as Record<LanguageId, number>;
   for (const benchmark of benchmarks) {
     const fastest = fastestFor(benchmark, threads);
     if (fastest) wins[fastest.language] += 1;
@@ -215,7 +222,7 @@ export function paritySummary(): { pass: number; fail: number; failedCells: numb
   let pass = 0;
   let fail = 0;
   for (const benchmark of benchmarks) {
-    const cells = run.cells.filter((c) => c.benchmark === benchmark && c.status === "ok");
+    const cells = run.cells.filter((c) => inActiveTier(c) && c.benchmark === benchmark && c.status === "ok");
     if (cells.length === 0) continue;
     if (cells.every((c) => c.parity === "pass")) pass += 1;
     else fail += 1;
@@ -223,8 +230,8 @@ export function paritySummary(): { pass: number; fail: number; failedCells: numb
   return {
     pass,
     fail,
-    failedCells: run.cells.filter((c) => c.status === "failed").length,
-    totalOk: run.cells.filter((c) => c.status === "ok").length,
+    failedCells: run.cells.filter((c) => inActiveTier(c) && c.status === "failed").length,
+    totalOk: run.cells.filter((c) => inActiveTier(c) && c.status === "ok").length,
   };
 }
 
@@ -256,8 +263,8 @@ export function verdictLabel(verdict: ReturnType<typeof cellVerdict>): string {
 export function insights(): string[] {
   const out: string[] = [];
   const multiRows = languages
-    .filter((l) => l !== "c")
-    .map((l) => ({ language: l, geo: geomeanVsC(l, multiThreads) }))
+    .filter((l) => l !== averageBaseline)
+    .map((l) => ({ language: l, geo: geomeanVsBaseline(l, multiThreads) }))
     .filter((x) => x.geo !== undefined) as { language: LanguageId; geo: { value: number; count: number } }[];
   if (multiRows.length > 0) {
     const leader = [...multiRows].sort((a, b) => b.geo.value - a.geo.value)[0];
@@ -266,7 +273,7 @@ export function insights(): string[] {
       .map((x) => `${LANGUAGE_INFO[x.language].name} ${formatRatio(x.geo.value)}`)
       .join(", ");
     out.push(
-      `${LANGUAGE_INFO[leader.language].name} leads the ${multiThreads}-worker geometric mean at ${formatRatio(leader.geo.value)} C${rest ? ` (${rest})` : ""}.`,
+      `${LANGUAGE_INFO[leader.language].name} leads the ${multiThreads}-worker geometric mean at ${formatRatio(leader.geo.value)} ${LANGUAGE_INFO[averageBaseline].name}${rest ? ` (${rest})` : ""}.`,
     );
   }
 
@@ -301,7 +308,7 @@ export function insights(): string[] {
 export function geoLeader(mode: Mode): { language: LanguageId; value: number } | undefined {
   const threads = threadsForMode(mode);
   const rows = languages
-    .map((language) => ({ language, geo: geomeanVsC(language, threads) }))
+    .map((language) => ({ language, geo: geomeanVsBaseline(language, threads) }))
     .filter((r) => r.geo !== undefined) as { language: LanguageId; geo: { value: number; count: number } }[];
   if (rows.length === 0) return undefined;
   rows.sort((a, b) => b.geo.value - a.geo.value);

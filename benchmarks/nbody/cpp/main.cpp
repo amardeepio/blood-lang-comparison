@@ -44,8 +44,8 @@ static System initial_system() {
     return s;
 }
 
-static void advance(System &s) {
-    for (u64 step = 0; step < STEPS; ++step) {
+static void advance(System &s, u64 steps) {
+    for (u64 step = 0; step < steps; ++step) {
         for (int i = 0; i < BODIES; ++i) {
             const double xi = s.x[i], yi = s.y[i], zi = s.z[i], mi = s.mass[i];
             for (int j = i + 1; j < BODIES; ++j) {
@@ -64,18 +64,18 @@ static void advance(System &s) {
     }
 }
 
-static void run_once(std::vector<System> &systems, const System &init, u64 size, u64 threads) {
+static void run_once(std::vector<System> &systems, const System &init, u64 size, u64 threads, u64 steps) {
     const u64 workers = std::min(threads, size);
     if (workers <= 1) {
-        for (u64 i = 0; i < size; ++i) { systems[i] = init; advance(systems[i]); }
+        for (u64 i = 0; i < size; ++i) { systems[i] = init; advance(systems[i], steps); }
         return;
     }
     std::vector<std::thread> pool;
     pool.reserve(workers);
     for (u64 w = 0; w < workers; ++w) {
         const u64 start = (w * size) / workers, end = ((w + 1) * size) / workers;
-        pool.emplace_back([&, start, end] {
-            for (u64 i = start; i < end; ++i) { systems[i] = init; advance(systems[i]); }
+        pool.emplace_back([&, start, end, steps] {
+            for (u64 i = start; i < end; ++i) { systems[i] = init; advance(systems[i], steps); }
         });
     }
     for (auto &t : pool) t.join();
@@ -107,15 +107,17 @@ int main(int argc, char **argv) {
     u64 size = argc > 2 ? std::strtoull(argv[2], nullptr, 10) : 32;
     u64 warmup = argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1;
     u64 samples = argc > 4 ? std::strtoull(argv[4], nullptr, 10) : 1;
+    u64 variant = argc > 5 ? std::strtoull(argv[5], nullptr, 10) : 0;
+    u64 steps = variant == 1 ? 50000ULL : STEPS;
     if (threads < 1) threads = 1;
     if (size < 1) { std::fprintf(stderr, "size must be >= 1\n"); return 2; }
     const System init = initial_system();
     std::vector<System> systems(size);
-    for (u64 s = 0; s < warmup; ++s) run_once(systems, init, size, threads);
+    for (u64 s = 0; s < warmup; ++s) run_once(systems, init, size, threads, steps);
     std::vector<u64> times(samples);
     for (u64 s = 0; s < samples; ++s) {
         const u64 t0 = now_ns();
-        run_once(systems, init, size, threads);
+        run_once(systems, init, size, threads, steps);
         const u64 t1 = now_ns();
         times[s] = t1 - t0;
     }

@@ -45,8 +45,8 @@ fn initial_system() -> System {
     s
 }
 
-fn advance(s: &mut System) {
-    for _ in 0..STEPS {
+fn advance(s: &mut System, steps: u64) {
+    for _ in 0..steps {
         for i in 0..BODIES {
             let xi = s.x[i];
             let yi = s.y[i];
@@ -77,13 +77,13 @@ fn advance(s: &mut System) {
     }
 }
 
-fn run_once(systems: &mut [System], init: &System, threads: usize) {
+fn run_once(systems: &mut [System], init: &System, threads: usize, steps: u64) {
     let size = systems.len();
     let workers = threads.min(size);
     if workers <= 1 {
         for s in systems.iter_mut() {
             *s = *init;
-            advance(s);
+            advance(s, steps);
         }
         return;
     }
@@ -93,7 +93,7 @@ fn run_once(systems: &mut [System], init: &System, threads: usize) {
             scope.spawn(move || {
                 for s in chunk.iter_mut() {
                     *s = *init;
-                    advance(s);
+                    advance(s, steps);
                 }
             });
         }
@@ -127,16 +127,18 @@ fn main() {
     let size: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(32);
     let warmup: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
     let samples: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1);
+    let variant: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let steps = if variant == 1 { 50_000 } else { STEPS };
     assert!(size >= 1);
     let init = initial_system();
     let mut systems = vec![init; size];
     for _ in 0..warmup {
-        run_once(&mut systems, &init, threads);
+        run_once(&mut systems, &init, threads, steps);
     }
     let mut times = Vec::with_capacity(samples);
     for _ in 0..samples {
         let t0 = Instant::now();
-        run_once(&mut systems, &init, threads);
+        run_once(&mut systems, &init, threads, steps);
         times.push(t0.elapsed().as_nanos() as u64);
     }
     let sum = checksum(&systems);

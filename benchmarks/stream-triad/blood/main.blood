@@ -1,0 +1,111 @@
+namespace bench_stream_triad
+
+const CYCLES: u64 = 16u64
+const CHUNK: u64 = 65536u64
+const SCALAR: f64 = 1.25
+const FNV_OFFSET: u64 = 14695981039346656037u64
+const FNV_PRIME: u64 = 1099511628211u64
+
+fn init_arrays(mut a: [f64], mut b: [f64], mut c: [f64], n: u64) {
+    for i in 0..n {
+        a[i] = (i % 1000u64).to_f64() * 0.125
+        b[i] = ((i * 7u64) % 1000u64).to_f64() * 0.25
+        c[i] = ((i * 13u64) % 1000u64).to_f64() * 0.5
+    }
+}
+
+fn run_pass(mut dst: [f64], s1: [f64], s2: [f64], n: u64, threads: u64) needs { std.tasks.Tasks } {
+    if threads <= 1u64 {
+        for i in 0..n {
+            dst[i] = s1[i] + SCALAR * s2[i]
+        }
+    } else {
+        std.tasks.par_for_chunks_mut(mut dst, CHUNK, { chunk: u64, mut part: [f64] =>
+            let base = chunk * CHUNK
+            for k in 0..part.len() {
+                part[k] = s1[base + k] + SCALAR * s2[base + k]
+            }
+        })
+    }
+}
+
+fn run_kernel(mut a: [f64], mut b: [f64], mut c: [f64], n: u64, threads: u64, cycles: u64) needs { std.tasks.Tasks } {
+    for _cycle in 0..cycles {
+        run_pass(mut a, b, c, n, threads)
+        run_pass(mut b, c, a, n, threads)
+        run_pass(mut c, a, b, n, threads)
+    }
+}
+
+@overflow(wrap)
+fn hash_double(h0: u64, v: f64) -> u64 {
+    let h = h0 ^ std.f64.to_bits(v)
+    h * FNV_PRIME
+}
+
+@overflow(wrap)
+fn checksum(a: [f64], b: [f64], c: [f64], n: u64) -> u64 {
+    let h: u64 = FNV_OFFSET
+    for i in 0..n { h = hash_double(h, a[i]) }
+    for i in 0..n { h = hash_double(h, b[i]) }
+    for i in 0..n { h = hash_double(h, c[i]) }
+    h
+}
+
+fn arg_u64(i: u64, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.arg(i) {
+        .Some(s) => std.num.parse_u64(s) ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let threads = arg_u64(0u64, 1u64)
+        let n = arg_u64(1u64, 24000000u64)
+        let warmup = arg_u64(2u64, 1u64)
+        let samples = arg_u64(3u64, 1u64)
+        let variant = arg_u64(4u64, 0u64)
+        let cycles = if variant == 1u64 { 4u64 } else { CYCLES }
+        let a: Vec<f64> = Vec.filled<f64>(n, 0.0)
+        let b: Vec<f64> = Vec.filled<f64>(n, 0.0)
+        let c: Vec<f64> = Vec.filled<f64>(n, 0.0)
+        let sum: u64 = 0u64
+        let w: u64 = 0u64
+        while w < warmup {
+            init_arrays(mut a, mut b, mut c, n)
+            run_kernel(mut a, mut b, mut c, n, threads, cycles)
+            sum = checksum(a, b, c, n)
+            w += 1u64
+        }
+        let times: Vec<u64> = Vec.with_capacity<u64>(samples)
+        let s: u64 = 0u64
+        while s < samples {
+            init_arrays(mut a, mut b, mut c, n)
+            let t0 = std.perf.now_ns()
+            run_kernel(mut a, mut b, mut c, n, threads, cycles)
+            let t1 = std.perf.now_ns()
+            times.push(t1 - t0)
+            sum = checksum(a, b, c, n)
+            s += 1u64
+        }
+        let text: str = "{\"checksum\":\""
+        std.text.push_u64(mut text, sum)
+        text.push("\",\"samples_ns\":[")
+        for i in 0..samples {
+            if i > 0u64 { text.push(",") }
+            std.text.push_u64(mut text, times[i])
+        }
+        text.push("],\"threads\":")
+        std.text.push_u64(mut text, threads)
+        text.push(",\"size\":")
+        std.text.push_u64(mut text, n)
+        text.push("}\n")
+        try {
+            std.sys.Stdio.write_out(text)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1u8
+        }
+    }
+}

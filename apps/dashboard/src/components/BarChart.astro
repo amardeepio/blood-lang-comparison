@@ -61,15 +61,13 @@ if (metric === "relative") {
     const s = cell.summary!;
     return {
       language,
-      medianRatio: s.medianNs / fastestNs,
-      lowRatio: s.ciLowNs / fastestNs,
-      highRatio: s.ciHighNs / fastestNs,
+      medianSpeed: fastestNs / s.medianNs,
+      lowSpeed: fastestNs / s.ciHighNs,
+      highSpeed: fastestNs / s.ciLowNs,
       fastest: Math.abs(s.medianNs - fastestNs) < 0.0001,
     };
   });
-  const maxRatio = Math.max(2, ...rowsRaw.map((r) => r.highRatio));
-  const domain = relativeDomain(maxRatio);
-  const scale = (ratio: number) => Math.max(0, Math.log(Math.max(1, ratio)) / Math.log(domain));
+  const scale = (speed: number) => Math.max(0, Math.min(1, speed));
   rows = orders.map(({ language, cell }) => {
     const base = {
       language,
@@ -83,25 +81,23 @@ if (metric === "relative") {
     };
     if (base.failed) return base;
     const raw = rowsRaw.find((r) => r.language === language)!;
-    const low = Math.max(1, raw.lowRatio);
-    const high = Math.max(low, raw.highRatio);
     return {
       ...base,
       error: undefined,
       fastest: raw.fastest,
-      barPct: scale(raw.medianRatio) * 100,
-      medianLeftPct: scale(raw.medianRatio) * 100,
-      ciLeftPct: scale(low) * 100,
-      ciWidthPct: Math.max(0, (scale(high) - scale(low)) * 100),
-      value: formatRatio(raw.medianRatio),
+      barPct: scale(raw.medianSpeed) * 100,
+      medianLeftPct: scale(raw.medianSpeed) * 100,
+      ciLeftPct: scale(Math.min(raw.lowSpeed, raw.highSpeed)) * 100,
+      ciWidthPct: Math.max(0, (scale(Math.max(raw.lowSpeed, raw.highSpeed)) - scale(Math.min(raw.lowSpeed, raw.highSpeed))) * 100),
+      value: formatRatio(raw.medianSpeed),
       sub: raw.fastest ? "fastest" : undefined,
     };
   });
-  ticks = relativeTicks(domain).map((t) => ({
-    label: `${t}×`,
-    leftPct: (Math.log(t) / Math.log(domain)) * 100,
+  ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => ({
+    label: t === 0 ? "0×" : `${t.toFixed(2)}×`,
+    leftPct: t * 100,
   }));
-  caption = "× slower than fastest · log scale · lower is better";
+  caption = "× speed vs fastest · linear scale · higher is better";
 } else if (metric === "time") {
   const domain = niceCeil(Math.max(1, ...ok.map((o) => o.cell.summary!.ciHighNs)) * 1.02);
   rows = orders.map(({ language, cell }) => {

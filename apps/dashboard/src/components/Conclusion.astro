@@ -1,0 +1,99 @@
+---
+import type { LanguageId } from "@bench/core";
+import {
+  LANGUAGE_INFO,
+  averageBaseline,
+  formatRatio,
+  geomeanVsBaseline,
+  languages,
+  multiThreads,
+} from "../lib/data.ts";
+
+interface Ranked {
+  language: LanguageId;
+  name: string;
+  value: number;
+}
+
+const baselineName = LANGUAGE_INFO[averageBaseline].name;
+
+function ranked(threads: number): Ranked[] {
+  const rows: Ranked[] = [];
+  for (const language of languages) {
+    const avg = geomeanVsBaseline(language, threads);
+    if (avg) rows.push({ language, name: LANGUAGE_INFO[language].name, value: avg.value });
+  }
+  return rows.sort((a, b) => b.value - a.value);
+}
+
+const single = ranked(1);
+const multi = ranked(multiThreads);
+const singleLead = single[0];
+const multiLead = multi[0];
+const singleRunners = single.slice(1, 3);
+const multiRunners = multi.slice(1, 3);
+const trailing = multi.filter((row) => row.language !== averageBaseline && row.value < 0.75);
+
+const runnerText = (rows: Ranked[]) =>
+  rows.map((row) => `${row.name} ${formatRatio(row.value)}`).join(" and ");
+---
+
+<section class="conclusion-section" id="conclusion" aria-labelledby="conclusion-title">
+  <div class="section-head">
+    <div>
+      <h2 id="conclusion-title">Conclusion</h2>
+    </div>
+    <p>What the numbers add up to on this machine — and what they do not say.</p>
+  </div>
+
+  <div class="conclusion-grid">
+    {
+      singleLead && (
+        <article class="conclusion-card">
+          <span class="conclusion-kicker">On one core</span>
+          <p>
+            {singleLead.name} leads the single-worker average at {formatRatio(singleLead.value)} {baselineName}
+            {singleRunners.length > 0 ? `, with ${runnerText(singleRunners)} close behind` : ""}. The compiled languages
+            are tightly bunched, which shows how little separates them on regular, single-threaded work.
+          </p>
+        </article>
+      )
+    }
+
+    {
+      multiLead && (
+        <article class="conclusion-card">
+          <span class="conclusion-kicker">On {multiThreads} workers</span>
+          <p>
+            {multiLead.name} takes the lead at {formatRatio(multiLead.value)} {baselineName}
+            {multiRunners.length > 0 ? `, followed by ${runnerText(multiRunners)}` : ""}. Once work spreads across cores,
+            scheduling, synchronization, and memory traffic start to matter as much as raw instruction speed.
+          </p>
+        </article>
+      )
+    }
+
+    <article class="conclusion-card">
+      <span class="conclusion-kicker">Beyond the average</span>
+      <p>
+        {
+          trailing.length > 0
+            ? `${trailing.map((row) => `${row.name} ${formatRatio(row.value)}`).join(", ")} trail on the ${multiThreads}-worker average, where runtime overhead and scaling weigh heavily.`
+            : `Every language stays within shouting distance of ${baselineName} on the ${multiThreads}-worker average.`
+        }
+        Use the per-kernel charts and the plain-English guide above to see where each language wins, and remember that one
+        number cannot describe nine very different jobs.
+      </p>
+    </article>
+  </div>
+
+  <div class="conclusion-callout">
+    <strong>The short version</strong>
+    <p>
+      Compiled languages stay close on raw compute, while runtime overhead and how well work scales decide the rest.
+      Every result here was checksum-gated before it counted, but this is still a snapshot of one Apple M4 with pinned
+      toolchains — not a universal language ranking. Treat the averages as a starting point, then follow the kernels that
+      look like your own workload.
+    </p>
+  </div>
+</section>

@@ -16,8 +16,8 @@ export async function writeJson(path: string, value: unknown): Promise<void> {
 
 export function parityErrors(run: RunRecord): string[] {
   const errors: string[] = [];
-  for (const benchmark of new Set(run.cells.map((c) => c.benchmark))) {
-    const ok = run.cells.filter((c) => c.benchmark === benchmark && c.status === "ok");
+  for (const benchmark of new Set(run.cells.map((c) => `${c.tier ?? "native"}:${c.benchmark}`))) {
+    const ok = run.cells.filter((c) => `${c.tier ?? "native"}:${c.benchmark}` === benchmark && c.status === "ok");
     if (ok.length === 0) continue;
     const checksums = new Map<string, string[]>();
     for (const cell of ok) {

@@ -69,6 +69,28 @@ if (scoreboard) {
   apply();
 }
 
+const averageSection = document.querySelector<HTMLElement>("[data-average-section]");
+
+if (
+  averageSection &&
+  "IntersectionObserver" in window &&
+  !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+) {
+  averageSection.classList.add("is-armed");
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          averageSection.classList.add("is-inview");
+          observer.disconnect();
+        }
+      }
+    },
+    { threshold: 0.15 },
+  );
+  observer.observe(averageSection);
+}
+
 const table = document.querySelector<HTMLTableElement>("[data-results-table]");
 const filterButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-lang-filter]"));
 

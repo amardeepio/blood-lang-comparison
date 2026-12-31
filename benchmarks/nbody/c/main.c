@@ -51,11 +51,11 @@ static System initial_system(void) {
     return s;
 }
 
-static void advance(System *s) {
+static void advance(System *s, u64 steps) {
     double *x = s->x, *y = s->y, *z = s->z;
     double *vx = s->vx, *vy = s->vy, *vz = s->vz;
     double *mass = s->mass;
-    for (u64 step = 0; step < STEPS; step++) {
+    for (u64 step = 0; step < steps; step++) {
         for (unsigned i = 0; i < BODIES; i++) {
             double xi = x[i], yi = y[i], zi = z[i];
             double mi = mass[i];
@@ -89,22 +89,25 @@ typedef struct {
     u64 start;
     u64 end;
     System init;
+    u64 steps;
 } Worker;
 
 static void *worker_main(void *arg) {
     Worker *w = (Worker *)arg;
+    u64 steps = w->init.x[0] == -0.0 ? STEPS : STEPS;
+    (void)steps;
     for (u64 i = w->start; i < w->end; i++) {
         w->systems[i] = w->init;
-        advance(&w->systems[i]);
+        advance(&w->systems[i], w->steps);
     }
     return NULL;
 }
 
-static void run_once(System *systems, const System *init, u64 size, u64 threads) {
+static void run_once(System *systems, const System *init, u64 size, u64 threads, u64 steps) {
     if (threads <= 1) {
         for (u64 i = 0; i < size; i++) {
             systems[i] = *init;
-            advance(&systems[i]);
+            advance(&systems[i], steps);
         }
         return;
     }
@@ -115,6 +118,7 @@ static void run_once(System *systems, const System *init, u64 size, u64 threads)
     for (u64 w = 0; w < workers; w++) {
         ws[w].systems = systems;
         ws[w].init = *init;
+        ws[w].steps = steps;
         ws[w].start = (w * size) / workers;
         ws[w].end = ((w + 1) * size) / workers;
         int rc = pthread_create(&tids[w], NULL, worker_main, &ws[w]);
@@ -154,16 +158,18 @@ int main(int argc, char **argv) {
     u64 size = argc > 2 ? strtoull(argv[2], NULL, 10) : 32;
     u64 warmup = argc > 3 ? strtoull(argv[3], NULL, 10) : 1;
     u64 samples = argc > 4 ? strtoull(argv[4], NULL, 10) : 1;
+    u64 variant = argc > 5 ? strtoull(argv[5], NULL, 10) : 0;
+    u64 steps = variant == 1 ? 50000ULL : STEPS;
     if (threads < 1) threads = 1;
     if (size < 1) { fprintf(stderr, "size must be >= 1\n"); return 2; }
     System init = initial_system();
     System *systems = (System *)malloc((size_t)size * sizeof(System));
     u64 *times = (u64 *)malloc((size_t)samples * sizeof(u64));
     if (!systems || !times) { fprintf(stderr, "allocation failed\n"); return 2; }
-    for (u64 s = 0; s < warmup; s++) run_once(systems, &init, size, threads);
+    for (u64 s = 0; s < warmup; s++) run_once(systems, &init, size, threads, steps);
     for (u64 s = 0; s < samples; s++) {
         u64 t0 = now_ns();
-        run_once(systems, &init, size, threads);
+        run_once(systems, &init, size, threads, steps);
         u64 t1 = now_ns();
         times[s] = t1 - t0;
     }
