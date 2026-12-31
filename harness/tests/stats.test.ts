@@ -74,8 +74,11 @@ describe("run analysis", () => {
         cpp: { version: "cpp" },
         rust: { version: "rust" },
         blood: { version: "blood" },
+        go: { version: "go" },
+        python: { version: "python" },
+        typescript: { version: "typescript" },
       },
-      commandPolicy: { c: "", cpp: "", rust: "", blood: "" },
+      commandPolicy: { c: "", cpp: "", rust: "", blood: "", go: "", python: "", typescript: "" },
       builds: [],
       cells: [],
       aaControls: [],
@@ -102,6 +105,10 @@ describe("run analysis", () => {
     const rust = analyzed.cells.find((x) => x.language === "rust")!;
     expect(c.speedupVsC).toBe(1);
     expect(rust.speedupVsC).toBeGreaterThan(1.9);
+    expect(rust.speedupCiVsC).toBeDefined();
+    expect(rust.speedupCiVsC![0]).toBeLessThanOrEqual(rust.speedupVsC!);
+    expect(rust.speedupCiVsC![1]).toBeGreaterThanOrEqual(rust.speedupVsC!);
+    expect(rust.speedupCiVsC![0]).toBeGreaterThan(1);
     expect(c.parity).toBe("pass");
     expect(parityErrors(analyzed)).toEqual([]);
 
@@ -111,5 +118,24 @@ describe("run analysis", () => {
     });
     expect(parityErrors(bad).length).toBe(1);
     expect(bad.cells[0].parity).toBe("fail");
+  });
+
+  test("slower language has speedup and CI below 1 and an inverted bug would be caught", () => {
+    const base = {
+      schemaVersion: 1 as const, runId: "test", startedAt: new Date(0).toISOString(), finishedAt: new Date(1).toISOString(),
+      durationMs: 1, quick: false, bunVersion: "1.5.0", samplesRequested: 2, warmup: 1, threads: [1], maxThreads: 1,
+      host: { cpu: "test", arch: "arm64", logicalCores: 1, os: "test", kernel: "test", machine: "arm64" },
+      toolchains: { c: { version: "c" }, cpp: { version: "cpp" }, rust: { version: "rust" }, blood: { version: "blood" }, go: { version: "go" }, python: { version: "python" }, typescript: { version: "typescript" } },
+      commandPolicy: { c: "", cpp: "", rust: "", blood: "", go: "", python: "", typescript: "" }, builds: [], cells: [], aaControls: [], notes: [],
+    } satisfies RunRecord;
+    const mk = (language: "c" | "go", samplesNs: number[]) => ({
+      benchmark: "matmul" as const, language, threads: 1, size: 8, status: "ok" as const, checksum: "0x1", samplesNs, parity: "unverified" as const,
+    });
+    const run = analyzeRun({ ...base, cells: [mk("c", [100, 102, 101, 99]), mk("go", [150, 153, 151, 149])] });
+    const go = run.cells.find((x) => x.language === "go")!;
+    expect(go.speedupVsC!).toBeLessThan(1);
+    expect(go.speedupCiVsC![1]).toBeLessThan(1);
+    expect(go.speedupCiVsC![0]).toBeLessThanOrEqual(go.speedupVsC!);
+    expect(go.speedupCiVsC![1]).toBeGreaterThanOrEqual(go.speedupVsC!);
   });
 });

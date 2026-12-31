@@ -43,7 +43,7 @@ fn initial_system() -> System {
     s
 }
 
-fn advance(mut s: System) {
+fn advance(mut s: System, steps: u64) {
     let x = s.x
     let y = s.y
     let z = s.z
@@ -51,7 +51,7 @@ fn advance(mut s: System) {
     let vy = s.vy
     let vz = s.vz
     let mass = s.mass
-    for _step in 0..STEPS {
+    for _step in 0..steps {
         for i in 0..5u64 {
             let xi = x[i]
             let yi = y[i]
@@ -88,17 +88,17 @@ fn advance(mut s: System) {
     s.vz = vz
 }
 
-fn run_once(mut systems: [System], init: System, size: u64, threads: u64) needs { std.tasks.Tasks } {
+fn run_once(mut systems: [System], init: System, size: u64, threads: u64, steps: u64) needs { std.tasks.Tasks } {
     if threads <= 1u64 {
         for i in 0..size {
             systems[i] = init
-            advance(mut systems[i])
+            advance(mut systems[i], steps)
         }
     } else {
         std.tasks.par_for_chunks_mut(mut systems, 1u64, { _chunk: u64, mut part: [System] =>
             for local in 0..part.len() {
                 part[local] = init
-                advance(mut part[local])
+                advance(mut part[local], steps)
             }
         })
     }
@@ -140,18 +140,20 @@ pub fn main() -> u8 {
         let size = arg_u64(1u64, 32u64)
         let warmup = arg_u64(2u64, 1u64)
         let samples = arg_u64(3u64, 1u64)
+        let variant = arg_u64(4u64, 0u64)
+        let steps = if variant == 1u64 { 50000u64 } else { 1000000u64 }
         let init = initial_system()
         let systems: Vec<System> = Vec.filled<System>(size, init)
         let w: u64 = 0u64
         while w < warmup {
-            run_once(mut systems, init, size, threads)
+            run_once(mut systems, init, size, threads, steps)
             w += 1u64
         }
         let times: Vec<u64> = Vec.with_capacity<u64>(samples)
         let s: u64 = 0u64
         while s < samples {
             let t0 = std.perf.now_ns()
-            run_once(mut systems, init, size, threads)
+            run_once(mut systems, init, size, threads, steps)
             let t1 = std.perf.now_ns()
             times.push(t1 - t0)
             s += 1u64

@@ -67,7 +67,15 @@ const mathKernelNote =
       ? "Each independent solar system is one unit of work; there is no synchronisation inside the integration loop."
       : benchmark === "prime-factor"
         ? "Numbers are independent, so load balance is set almost entirely by how hard individual factorizations are."
-        : "The parallel section is the hot kernel itself; thread creation and joins are included in the timed region.";
+        : benchmark === "binary-trees"
+          ? "Every tree is one allocation-heavy task. The allocator and pointer chasing, not arithmetic, set the ceiling."
+          : benchmark === "n-queens"
+            ? "First-two-row prefixes are pulled from a shared work queue because some branches are much larger than others."
+            : benchmark === "stream-triad"
+              ? "Each pass is a pure bandwidth stream; the near-flat curve is the memory system answering back, not a bug."
+              : benchmark === "record-parse"
+                ? "Records are split on exact boundaries, so every worker parses whole numbers with no shared state."
+                : "The parallel section is the hot kernel itself; thread creation and joins are included in the timed region.";
 ---
 
 <Layout title={info.name} description={`${info.name}: ${info.tagline}. C, C++, Rust and Blood on ${run.host.cpu}.`} section="benchmarks">

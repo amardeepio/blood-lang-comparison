@@ -1,0 +1,6 @@
+Package {
+    name: "stream_triad_blood"
+    src: "."
+    entry: "bench_stream_triad.main"
+    deps: []
+}

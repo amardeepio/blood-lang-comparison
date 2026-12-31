@@ -1,0 +1,104 @@
+namespace bench_binary_trees
+
+const DEPTH: u32 = 16u32
+const NODE_COUNT: u64 = 131071u64
+const FNV_OFFSET: u64 = 14695981039346656037u64
+const FNV_PRIME: u64 = 1099511628211u64
+
+struct Node {
+    value: u64,
+    left: Option<Box<Node>>,
+    right: Option<Box<Node>>,
+}
+
+@overflow(wrap)
+fn build_tree(depth: u32, seed: u64) -> Box<Node> {
+    if depth == 0u32 {
+        Box.new(Node { value: seed, left: .None, right: .None })
+    } else {
+        let left = build_tree(depth - 1u32, seed)
+        let right = build_tree(depth - 1u32, seed)
+        let lv = left.view().value
+        let rv = right.view().value
+        Box.new(Node { value: lv + rv + 1u64, left: .Some(left), right: .Some(right) })
+    }
+}
+
+@overflow(wrap)
+fn tree_hash(index: u64) -> u64 {
+    let root = build_tree(DEPTH, index + 1u64)
+    let h = FNV_OFFSET
+    h ^= root.view().value
+    h *= FNV_PRIME
+    h ^= NODE_COUNT
+    h *= FNV_PRIME
+    h
+}
+
+fn run_once(mut hashes: [u64], size: u64, threads: u64) needs { std.tasks.Tasks } {
+    if threads <= 1u64 {
+        for i in 0..size {
+            hashes[i] = tree_hash(i)
+        }
+    } else {
+        std.tasks.par_for_chunks_mut(mut hashes, 1u64, { chunk: u64, mut part: [u64] =>
+            for local in 0..part.len() {
+                part[local] = tree_hash(chunk + local)
+            }
+        })
+    }
+}
+
+@overflow(wrap)
+fn checksum(hashes: [u64], size: u64) -> u64 {
+    let total: u64 = 0u64
+    for i in 0..size { total += hashes[i] }
+    total
+}
+
+fn arg_u64(i: u64, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.arg(i) {
+        .Some(s) => std.num.parse_u64(s) ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let threads = arg_u64(0u64, 1u64)
+        let size = arg_u64(1u64, 64u64)
+        let warmup = arg_u64(2u64, 1u64)
+        let samples = arg_u64(3u64, 1u64)
+        let hashes: Vec<u64> = Vec.filled<u64>(size, 0u64)
+        let w: u64 = 0u64
+        while w < warmup { run_once(mut hashes, size, threads); w += 1u64 }
+        let times: Vec<u64> = Vec.with_capacity<u64>(samples)
+        let s: u64 = 0u64
+        while s < samples {
+            let t0 = std.perf.now_ns()
+            run_once(mut hashes, size, threads)
+            let t1 = std.perf.now_ns()
+            times.push(t1 - t0)
+            s += 1u64
+        }
+        let sum = checksum(hashes, size)
+        let text: str = "{\"checksum\":\""
+        std.text.push_u64(mut text, sum)
+        text.push("\",\"samples_ns\":[")
+        for i in 0..samples {
+            if i > 0u64 { text.push(",") }
+            std.text.push_u64(mut text, times[i])
+        }
+        text.push("],\"threads\":")
+        std.text.push_u64(mut text, threads)
+        text.push(",\"size\":")
+        std.text.push_u64(mut text, size)
+        text.push("}\n")
+        try {
+            std.sys.Stdio.write_out(text)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1u8
+        }
+    }
+}

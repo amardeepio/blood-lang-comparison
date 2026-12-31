@@ -3,6 +3,8 @@ import { join } from "node:path";
 import type { BenchmarkId, CellResult, LanguageId, RunRecord } from "@bench/core";
 import {
   analyzeRun,
+  averageSpeedVs,
+  symmetricRatioScale,
   BENCHMARK_INFO,
   BENCHMARK_ORDER,
   formatBenchmarkSize,
@@ -21,12 +23,16 @@ const LANG_HEX: Record<LanguageId, string> = {
   cpp: "#5b2fbf",
   rust: "#b84312",
   blood: "#a81034",
+  go: "#00857c",
+  python: "#8a6a00",
+  typescript: "#2f7fc1",
 };
 
 const INK = "#0e1923";
 const INK_2 = "#263847";
 const INK_3 = "#526476";
 const RULE = "#c6d2dc";
+const RULE_STRONG = "#8fa2b3";
 const RULE_SOFT = "#dbe4eb";
 const SURFACE = "#fbfcfd";
 const PAPER = "#edf2f6";
@@ -80,7 +86,9 @@ function fmtDate(iso: string): string {
 }
 
 function captureLine(run: RunRecord): string {
-  return `${run.quick ? "QUICK CAPTURE" : "FULL CAPTURE"} · ${run.maxThreads} WORKERS · ${run.samplesRequested} SAMPLES`;
+  const tiers = run.tiers ?? ["native"];
+  const mode = run.quick ? "QUICK CAPTURE" : tiers.length > 1 ? "NATIVE + SCALED" : tiers[0] === "scaled" ? "SCALED · ALL 7" : "NATIVE FULL";
+  return `${mode} · ${run.maxThreads} WORKERS · ${run.samplesRequested} SAMPLES`;
 }
 
 function captureColor(run: RunRecord): string {
@@ -120,146 +128,152 @@ function okCell(cell: CellResult | undefined): cell is CellResult & { summary: N
 /* ------------------------------------------------------------------ */
 
 function buildScoreboard(run: RunRecord): string {
-  const W = 1000;
+  const count = BENCHMARK_ORDER.length;
+  const columns = count > 6 ? 3 : 2;
+  const W = columns === 3 ? 1200 : 1000;
   const M = 28;
   const GAP = 16;
   const TOP = 66;
-  const PANEL_H = 176;
-  const ROW_STEP = 190;
-  const PANEL_W = (W - M * 2 - GAP) / 2;
-  const H = TOP + ROW_STEP * 2 + PANEL_H + 18;
+  const PANEL_H = 238;
+  const ROW_STEP = 252;
+  const spanLast = count > 1 && count % columns === 1;
+  const gridCount = spanLast ? count - 1 : count;
+  const gridRows = Math.ceil(gridCount / columns);
+  const totalRows = gridRows + (spanLast ? 1 : 0);
+  const H = TOP + (totalRows - 1) * ROW_STEP + PANEL_H + 18;
+  const panelW = (W - M * 2 - GAP * (columns - 1)) / columns;
   const threads = run.maxThreads;
   const parts: string[] = [];
 
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Multi-core benchmark scoreboard">`);
   parts.push(`<title>Multi-core scoreboard — ${esc(run.host.cpu)}</title>`);
-  parts.push(`<desc>Median wall time relative to the fastest language per kernel at ${threads} workers, log scale, with 95% bootstrap intervals. ${captureLine(run)}.</desc>`);
+  parts.push(`<desc>Median speed relative to the fastest language per kernel at ${threads} workers, linear scale, higher is better, with 95% bootstrap intervals. ${captureLine(run)}.</desc>`);
   parts.push(backgroundDefs());
   parts.push(chrome(W, H));
 
   parts.push(`<text x="${M}" y="30" font-family="${SANS}" font-size="21" font-weight="800" letter-spacing="-0.5" fill="${INK}">Multi-core scoreboard</text>`);
-  parts.push(`<text x="${M}" y="48" font-family="${SANS}" font-size="11.5" fill="${INK_3}">Median wall time relative to the fastest language per kernel · log scale · lower is better</text>`);
+  parts.push(`<text x="${M}" y="48" font-family="${SANS}" font-size="11.5" fill="${INK_3}">Median speed relative to the fastest language per kernel · linear scale · higher is better</text>`);
   parts.push(`<text x="${W - M}" y="30" text-anchor="end" font-family="${MONO}" font-size="10.5" font-weight="600" letter-spacing=".6" fill="${captureColor(run)}">${esc(captureLine(run))}</text>`);
   parts.push(`<text x="${W - M}" y="48" text-anchor="end" font-family="${MONO}" font-size="9.5" fill="${INK_3}">${esc(`${run.host.cpu} · ${run.host.logicalCores} logical cores · ${fmtDate(run.startedAt)}`)}</text>`);
 
   BENCHMARK_ORDER.forEach((benchmark, index) => {
-    const span = index === 4;
-    const col = index % 2;
-    const row = Math.floor(index / 2);
-    const x = M + col * (PANEL_W + GAP);
+    const span = spanLast && index === count - 1;
+    const col = index % columns;
+    const row = Math.floor(index / columns);
+    const x = span ? M : M + col * (panelW + GAP);
     const y = TOP + row * ROW_STEP;
-    const w = span ? W - M * 2 : PANEL_W;
+    const w = span ? W - M * 2 : panelW;
     const info = BENCHMARK_INFO[benchmark];
 
     const cells = LANGUAGE_ORDER.map((language) => ({
       language,
       info: LANGUAGE_INFO[language],
       cell: cellFor(run, benchmark, language, threads),
-    })).filter((row) => row.cell !== undefined);
+    })).filter((entry) => entry.cell !== undefined);
 
-    const ok = cells.filter((row) => okCell(row.cell));
-    const fastestNs = ok.length > 0 ? Math.min(...ok.map((row) => row.cell!.summary!.medianNs)) : 0;
-    const relative = ok.map((row) => {
-      const s = row.cell!.summary!;
+    const ok = cells.filter((entry) => okCell(entry.cell));
+    const fastestNs = ok.length > 0 ? Math.min(...ok.map((entry) => entry.cell!.summary!.medianNs)) : 0;
+    const relative = ok.map((entry) => {
+      const summary = entry.cell!.summary!;
       return {
-        language: row.language,
-        median: s.medianNs / fastestNs,
-        low: s.ciLowNs / fastestNs,
-        high: s.ciHighNs / fastestNs,
+        language: entry.language,
+        median: fastestNs / summary.medianNs,
+        low: fastestNs / summary.ciHighNs,
+        high: fastestNs / summary.ciLowNs,
       };
     });
-    const domain = relativeDomain(Math.max(2, ...relative.map((r) => r.high)));
-    const ticks = relativeTicks(domain);
-    const scale = (ratio: number) => Math.max(0, Math.log(Math.max(1, ratio)) / Math.log(domain));
+    const ticks = [0, 0.25, 0.5, 0.75, 1];
+    const tickLabel = (t: number) => `${t === 0 ? "0" : t.toFixed(2)}×`;
+    const scale = (speed: number) => Math.max(0, Math.min(1, speed));
 
     parts.push(`<g>`);
-    parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${PANEL_H}" fill="${SURFACE}" stroke="${RULE}"/>`);
-    parts.push(`<text x="${x + 16}" y="${y + 24}" font-family="${SANS}" font-size="15" font-weight="760" letter-spacing="-0.2" fill="${INK}">${esc(info.name)}</text>`);
+    parts.push(`<rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${PANEL_H}" fill="${SURFACE}" stroke="${RULE}"/>`);
+    parts.push(`<text x="${(x + 16).toFixed(1)}" y="${y + 24}" font-family="${SANS}" font-size="14.5" font-weight="760" letter-spacing="-0.2" fill="${INK}">${esc(info.name)}</text>`);
     if (ok.length > 0) {
       const fastest = [...ok].sort((a, b) => a.cell!.summary!.medianNs - b.cell!.summary!.medianNs)[0];
-      parts.push(`<text x="${x + w - 16}" y="${y + 24}" text-anchor="end" font-family="${MONO}" font-size="9.5" fill="${INK_3}">fastest <tspan fill="${LANG_HEX[fastest.language]}" font-weight="700">${esc(fastest.info.name)}</tspan> · ${esc(fmtMs(fastest.cell!.summary!.medianNs))}</text>`);
+      parts.push(`<text x="${(x + w - 16).toFixed(1)}" y="${y + 24}" text-anchor="end" font-family="${MONO}" font-size="9.2" fill="${INK_3}">fastest <tspan fill="${LANG_HEX[fastest.language]}" font-weight="700">${esc(fastest.info.name)}</tspan> · ${esc(fmtMs(fastest.cell!.summary!.medianNs))}</text>`);
     } else {
-      parts.push(`<text x="${x + w - 16}" y="${y + 24}" text-anchor="end" font-family="${MONO}" font-size="9.5" fill="#9c1c1c">no successful cells</text>`);
+      parts.push(`<text x="${(x + w - 16).toFixed(1)}" y="${y + 24}" text-anchor="end" font-family="${MONO}" font-size="9.2" fill="#9c1c1c">no successful cells</text>`);
     }
-    parts.push(`<path d="M${x + 16} ${y + 34}H${x + w - 16}" stroke="${RULE}" stroke-width="1"/>`);
+    parts.push(`<path d="M${(x + 16).toFixed(1)} ${y + 34}H${(x + w - 16).toFixed(1)}" stroke="${RULE}" stroke-width="1"/>`);
 
     const trackStart = x + 72;
     const valueCol = 78;
     const trackEnd = x + w - 16 - valueCol;
     const trackW = trackEnd - trackStart;
-    const rowTop = y + 50;
-    const rowGap = 26;
-    const axisY = rowTop + rowGap * 3 + 12;
-    const tickX = (tick: number) => trackStart + (Math.log(tick) / Math.log(domain)) * trackW;
+    const rowTop = y + 48;
+    const rowGap = 23;
+    const axisY = rowTop + rowGap * (LANGUAGE_ORDER.length - 1) + 12;
+    const tickX = (tick: number) => trackStart + tick * trackW;
 
-    // Vertical guides and axis ticks.
     for (const tick of ticks) {
       const tx = tickX(tick);
       parts.push(`<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${y + 38}" y2="${axisY}" stroke="${RULE_SOFT}" stroke-width="1"/>`);
     }
-    parts.push(`<line x1="${trackStart}" x2="${trackEnd}" y1="${axisY}" y2="${axisY}" stroke="${RULE}" stroke-width="1"/>`);
+    parts.push(`<line x1="${trackStart.toFixed(1)}" x2="${trackEnd.toFixed(1)}" y1="${axisY}" y2="${axisY}" stroke="${RULE}" stroke-width="1"/>`);
     ticks.forEach((tick, i) => {
       const tx = tickX(tick);
       const anchor = i === 0 ? "start" : i === ticks.length - 1 && tx > trackEnd - 12 ? "end" : "middle";
-      parts.push(`<text x="${tx.toFixed(1)}" y="${axisY + 14}" text-anchor="${anchor}" font-family="${MONO}" font-size="8.8" fill="${INK_3}">${tick}×</text>`);
+      parts.push(`<text x="${tx.toFixed(1)}" y="${axisY + 14}" text-anchor="${anchor}" font-family="${MONO}" font-size="8.8" fill="${INK_3}">${tickLabel(tick)}</text>`);
     });
 
     cells.forEach(({ language, info: lang, cell }, i) => {
       const cy = rowTop + rowGap * i;
       const rgb = LANG_HEX[language];
-      parts.push(`<rect x="${x + 16}" y="${cy - 4}" width="8" height="8" fill="${rgb}"/>`);
-      parts.push(`<text x="${x + 29}" y="${cy + 4}" font-family="${SANS}" font-size="11.5" font-weight="650" fill="${INK}">${esc(lang.name)}</text>`);
+      parts.push(`<rect x="${(x + 16).toFixed(1)}" y="${cy - 4}" width="8" height="8" fill="${rgb}"/>`);
+      parts.push(`<text x="${(x + 29).toFixed(1)}" y="${cy + 4}" font-family="${SANS}" font-size="10.6" font-weight="650" fill="${INK}">${esc(lang.name)}</text>`);
       if (!okCell(cell)) {
-        parts.push(`<text x="${trackStart}" y="${cy + 4}" font-family="${MONO}" font-size="9.5" fill="#9c1c1c">failed — excluded from comparison</text>`);
+        parts.push(`<text x="${trackStart.toFixed(1)}" y="${cy + 4}" font-family="${MONO}" font-size="9.2" fill="#9c1c1c">failed — excluded</text>`);
         return;
       }
       const rel = relative.find((r) => r.language === language)!;
-      const s = cell.summary;
       const width = Math.max(2, scale(rel.median) * trackW);
-      parts.push(`<rect x="${trackStart}" y="${cy - 6.5}" width="${trackW}" height="13" fill="#e9eff4"/>`);
-      parts.push(`<rect x="${trackStart}" y="${cy - 6.5}" width="${width.toFixed(1)}" height="13" fill="${rgb}"/>`);
-      const lowX = trackStart + scale(Math.max(1, rel.low)) * trackW;
-      const highX = trackStart + scale(Math.max(1, rel.high)) * trackW;
+      parts.push(`<rect x="${trackStart.toFixed(1)}" y="${cy - 6}" width="${trackW.toFixed(1)}" height="12" fill="#e9eff4"/>`);
+      parts.push(`<rect x="${trackStart.toFixed(1)}" y="${cy - 6}" width="${width.toFixed(1)}" height="12" fill="${rgb}"/>`);
+      const lowX = trackStart + scale(rel.low) * trackW;
+      const highX = trackStart + scale(rel.high) * trackW;
       if (highX - lowX >= 1.5) {
         parts.push(`<line x1="${lowX.toFixed(1)}" x2="${highX.toFixed(1)}" y1="${cy}" y2="${cy}" stroke="${INK}" stroke-width="1"/>`);
         parts.push(`<line x1="${lowX.toFixed(1)}" x2="${lowX.toFixed(1)}" y1="${cy - 3.5}" y2="${cy + 3.5}" stroke="${INK}" stroke-width="1"/>`);
         parts.push(`<line x1="${highX.toFixed(1)}" x2="${highX.toFixed(1)}" y1="${cy - 3.5}" y2="${cy + 3.5}" stroke="${INK}" stroke-width="1"/>`);
       }
       const isFastest = Math.abs(rel.median - 1) < 1e-9;
-      parts.push(`<text x="${trackEnd + 10}" y="${cy + 4}" font-family="${MONO}" font-size="10.5" font-weight="${isFastest ? 800 : 600}" fill="${INK}">${fmtRatio(rel.median)}</text>`);
-      void s;
+      parts.push(`<text x="${(trackEnd + 10).toFixed(1)}" y="${cy + 4}" font-family="${MONO}" font-size="9.6" font-weight="${isFastest ? 800 : 600}" fill="${INK}">${fmtRatio(rel.median)}</text>`);
     });
     parts.push(`</g>`);
   });
 
-  parts.push(`<text x="${M}" y="${H - 6}" font-family="${MONO}" font-size="9" fill="${INK_3}">Bars: median · whiskers: 95% bootstrap CI · values: × slower than fastest · generated from results/latest.json</text>`);
+  parts.push(`<text x="${M}" y="${H - 6}" font-family="${MONO}" font-size="9" fill="${INK_3}">Bars: median speed vs fastest (1.00× = fastest) · whiskers: 95% bootstrap CI · higher is better · generated from results/latest.json</text>`);
   parts.push(`</svg>`);
   return parts.join("\n");
 }
 
 /* ------------------------------------------------------------------ */
-/*  Chart 2 — single → multi-core speedup                              */
+/*  Chart 2 — single → multi-core speedup (small multiples)            */
 /* ------------------------------------------------------------------ */
 
 function buildScaling(run: RunRecord): string {
-  const W = 1000;
-  const H = 322;
+  const count = BENCHMARK_ORDER.length;
+  const columns = count > 4 ? 3 : 2;
+  const W = columns === 3 ? 1200 : 1000;
   const M = 28;
-  const plotLeft = 56;
-  const plotRight = W - M;
-  const plotTop = 84;
-  const plotBottom = 266;
+  const GAP = 16;
+  const TOP = 64;
+  const PANEL_H = 168;
+  const ROW_GAP = 14;
+  const rows = Math.ceil(count / columns);
+  const panelW = (W - M * 2 - GAP * (columns - 1)) / columns;
+  const H = TOP + rows * PANEL_H + (rows - 1) * ROW_GAP + 24;
   const threads = run.maxThreads;
-  const baseline = 1;
 
   const groups = BENCHMARK_ORDER.map((benchmark) => {
     const values = LANGUAGE_ORDER.map((language) => {
-      const one = cellFor(run, benchmark, language, baseline);
+      const one = cellFor(run, benchmark, language, 1);
       const many = cellFor(run, benchmark, language, threads);
       const speedup =
-        okCell(one) && okCell(many) && baseline !== threads
+        okCell(one) && okCell(many) && threads !== 1
           ? one.summary.medianNs / many.summary.medianNs
-          : threads === baseline && okCell(many)
+          : threads === 1 && okCell(many)
             ? 1
             : undefined;
       return { language, speedup };
@@ -270,26 +284,19 @@ function buildScaling(run: RunRecord): string {
   const allValues = groups.flatMap((g) => g.values.map((v) => v.speedup ?? 0));
   const maxValue = Math.max(1, ...allValues);
   const yMax = Math.max(2, niceCeil(maxValue * 1.12));
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => yMax * f);
-  const y = (value: number) => plotBottom - (value / yMax) * (plotBottom - plotTop);
   const fmtTick = (v: number) => (Number.isInteger(v) ? v.toFixed(0) : v.toFixed(1));
-  const groupW = (plotRight - plotLeft) / groups.length;
-  const barW = 22;
-  const barGap = 6;
-  const setW = barW * 4 + barGap * 3;
 
   const parts: string[] = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Single-core to multi-core speedup by kernel and language">`);
   parts.push(`<title>Single to multi-core speedup — ${threads} workers</title>`);
-  parts.push(`<desc>Median one-worker time divided by median ${threads}-worker time for each kernel and language. ${captureLine(run)}.</desc>`);
+  parts.push(`<desc>Median one-worker time divided by median ${threads}-worker time for each kernel and language, on one shared linear scale. ${captureLine(run)}.</desc>`);
   parts.push(backgroundDefs());
   parts.push(chrome(W, H));
 
   parts.push(`<text x="${M}" y="30" font-family="${SANS}" font-size="21" font-weight="800" letter-spacing="-0.5" fill="${INK}">Single → multi-core speedup</text>`);
-  parts.push(`<text x="${M}" y="48" font-family="${SANS}" font-size="11.5" fill="${INK_3}">Median one-worker time ÷ median ${threads}-worker time · higher is better</text>`);
+  parts.push(`<text x="${M}" y="48" font-family="${SANS}" font-size="11.5" fill="${INK_3}">Median one-worker time ÷ median ${threads}-worker time · higher is better · bars share one linear scale</text>`);
   parts.push(`<text x="${W - M}" y="30" text-anchor="end" font-family="${MONO}" font-size="10.5" font-weight="600" letter-spacing=".6" fill="${captureColor(run)}">${esc(captureLine(run))}</text>`);
 
-  // Legend, right-aligned under the capture line.
   const legendItems = LANGUAGE_ORDER.map((language) => ({ language, name: LANGUAGE_INFO[language].name }));
   const itemWidth = (name: string) => 8 + 5 + name.length * 6.1 + 15;
   const legendW = legendItems.reduce((acc, item) => acc + itemWidth(item.name), 0) - 15;
@@ -300,33 +307,173 @@ function buildScaling(run: RunRecord): string {
     lx += itemWidth(item.name);
   }
 
-  // Gridlines and y tick labels.
-  for (const tick of yTicks) {
-    const ty = y(tick);
-    parts.push(`<line x1="${plotLeft}" x2="${plotRight}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${tick === 0 ? RULE : RULE_SOFT}" stroke-width="${tick === 0 ? 1 : 1}"/>`);
-    parts.push(`<text x="${plotLeft - 10}" y="${(ty + 3.5).toFixed(1)}" text-anchor="end" font-family="${MONO}" font-size="9.5" fill="${INK_3}">${fmtTick(tick)}×</text>`);
-  }
+  groups.forEach((group, index) => {
+    const col = index % columns;
+    const row = Math.floor(index / columns);
+    const x = M + col * (panelW + GAP);
+    const y = TOP + row * (PANEL_H + ROW_GAP);
+    const info = BENCHMARK_INFO[group.benchmark];
+    const baseY = y + 136;
+    const plotTop = y + 46;
+    const plotH = baseY - plotTop;
+    const barW = 22;
+    const barGap = 8;
+    const setW = barW * LANGUAGE_ORDER.length + barGap * (LANGUAGE_ORDER.length - 1);
+    const startX = x + (panelW - setW) / 2;
 
-  groups.forEach((group, gi) => {
-    const groupX = plotLeft + gi * groupW;
-    const setStart = groupX + (groupW - setW) / 2;
+    parts.push(`<g>`);
+    parts.push(`<rect x="${x.toFixed(1)}" y="${y}" width="${panelW.toFixed(1)}" height="${PANEL_H}" fill="${SURFACE}" stroke="${RULE}"/>`);
+    parts.push(`<text x="${(x + 14).toFixed(1)}" y="${y + 23}" font-family="${SANS}" font-size="14.5" font-weight="760" letter-spacing="-0.2" fill="${INK}">${esc(info.name)}</text>`);
+
     group.values.forEach((value, vi) => {
-      const x = setStart + vi * (barW + barGap);
+      const bx = startX + vi * (barW + barGap);
       const rgb = LANG_HEX[value.language];
       if (value.speedup === undefined) {
-        parts.push(`<text x="${(x + barW / 2).toFixed(1)}" y="${plotBottom - 8}" text-anchor="middle" font-family="${MONO}" font-size="8" fill="#9c1c1c">n/a</text>`);
-        return;
+        parts.push(`<text x="${(bx + barW / 2).toFixed(1)}" y="${baseY - 6}" text-anchor="middle" font-family="${MONO}" font-size="8" fill="#9c1c1c">n/a</text>`);
+      } else {
+        const h = Math.max(2, (value.speedup / yMax) * plotH);
+        const top = baseY - h;
+        parts.push(`<rect x="${bx.toFixed(1)}" y="${top.toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" fill="${rgb}"/>`);
+        parts.push(`<text x="${(bx + barW / 2).toFixed(1)}" y="${(top - 5).toFixed(1)}" text-anchor="middle" font-family="${MONO}" font-size="8.6" font-weight="650" fill="${INK}">${esc(fmtRatio(value.speedup))}</text>`);
       }
-      const top = y(value.speedup);
-      const h = Math.max(2, plotBottom - top);
-      parts.push(`<rect x="${x.toFixed(1)}" y="${(plotBottom - h).toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" fill="${rgb}"/>`);
-      parts.push(`<text x="${(x + barW / 2).toFixed(1)}" y="${(plotBottom - h - 5).toFixed(1)}" text-anchor="middle" font-family="${MONO}" font-size="8.3" font-weight="650" fill="${INK}">${esc(fmtRatio(value.speedup))}</text>`);
+      parts.push(`<text x="${(bx + barW / 2).toFixed(1)}" y="${baseY + 16}" text-anchor="middle" font-family="${MONO}" font-size="8.6" font-weight="600" fill="${INK_3}">${esc(LANGUAGE_INFO[value.language].short)}</text>`);
     });
-    parts.push(`<text x="${(groupX + groupW / 2).toFixed(1)}" y="${plotBottom + 21}" text-anchor="middle" font-family="${SANS}" font-size="11" font-weight="650" fill="${INK}">${esc(BENCHMARK_INFO[group.benchmark].name)}</text>`);
+    parts.push(`<line x1="${(startX - 8).toFixed(1)}" x2="${(startX + setW + 8).toFixed(1)}" y1="${baseY}" y2="${baseY}" stroke="${INK}" stroke-width="1.1"/>`);
+    parts.push(`</g>`);
   });
 
-  parts.push(`<line x1="${plotLeft}" x2="${plotRight}" y1="${plotBottom}" y2="${plotBottom}" stroke="${INK}" stroke-width="1.3"/>`);
-  parts.push(`<text x="${M}" y="${H - 8}" font-family="${MONO}" font-size="9" fill="${INK_3}">${esc(`${run.host.cpu} · ${run.host.logicalCores} logical cores · one worker vs ${threads} workers · checksum-gated CLI capture`)}</text>`);
+  parts.push(`<text x="${M}" y="${H - 8}" font-family="${MONO}" font-size="9" fill="${INK_3}">${esc(`${run.host.cpu} · ${run.host.logicalCores} logical cores · one worker vs ${threads} workers · shared linear scale, max tick ${fmtTick(yMax)}× · checksum-gated CLI capture`)}</text>`);
+  parts.push(`</svg>`);
+  return parts.join("\n");
+}
+
+/* ------------------------------------------------------------------ */
+/*  Chart 0 — overall average speed vs Rust (higher is better)         */
+/* ------------------------------------------------------------------ */
+
+const AVERAGE_BASELINE: LanguageId = "rust";
+
+function buildAverage(run: RunRecord): string {
+  const W = 1200;
+  const H = 436;
+  const M = 28;
+  const LEFT = 74;
+  const GAP = 16;
+  const TOP = 84;
+  const PANEL_H = 326;
+  const panelW = (W - LEFT - M - GAP) / 2;
+  const centerOffset = 164;
+  const halfH = 82;
+  const baselineName = LANGUAGE_INFO[AVERAGE_BASELINE].name;
+  const modes: { label: string; threads: number }[] = [
+    { label: "Single core · 1 worker", threads: 1 },
+    { label: `Multi core · ${run.maxThreads} workers`, threads: run.maxThreads },
+  ];
+
+  const rawPanels = modes.map((mode) => {
+    const rows = LANGUAGE_ORDER.map((language) => ({
+      language,
+      info: LANGUAGE_INFO[language],
+      avg: averageSpeedVs(run, language, AVERAGE_BASELINE, mode.threads),
+    }));
+    const total = rows.find((row) => row.avg)?.avg?.total ?? 0;
+    return { ...mode, rows, total };
+  });
+  const allValues = rawPanels.flatMap((panel) => panel.rows.map((row) => row.avg?.value ?? 1));
+  const maxDeviation = Math.max(0.02, ...allValues.map((value) => Math.abs(value - 1)));
+  const scale = symmetricRatioScale(maxDeviation);
+  const yAt = (value: number, panelY: number) =>
+    panelY + centerOffset - ((Math.min(scale.bound, Math.max(-scale.bound, value - 1)) / scale.bound) * halfH);
+  const axisLabel = (tick: number) => `${tick.toFixed(2)}×`;
+
+  const parts: string[] = [];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Overall average speed compared with ${esc(baselineName)}, higher is better, diverging scale around 1.00">`);
+  parts.push(`<title>Overall average vs ${esc(baselineName)} — ${esc(run.host.cpu)}</title>`);
+  parts.push(`<desc>Geometric mean of per-kernel median speedups versus ${esc(baselineName)} at one worker and ${run.maxThreads} workers. Vertical bars rise above the dashed 1.00× baseline when faster than ${esc(baselineName)} and fall below it when slower. The axis is zoomed symmetrically around 1.00×. ${captureLine(run)}.</desc>`);
+  parts.push(backgroundDefs());
+  parts.push(chrome(W, H));
+
+  parts.push(`<text x="${M}" y="30" font-family="${SANS}" font-size="21" font-weight="800" letter-spacing="-0.5" fill="${INK}">Overall average vs ${esc(baselineName)}</text>`);
+  parts.push(`<text x="${M}" y="48" font-family="${SANS}" font-size="11.5" fill="${INK_3}">Geometric mean of per-kernel median speedups vs ${esc(baselineName)} · higher is better · ${fmtRatio(1 - scale.bound)} to ${fmtRatio(1 + scale.bound)} zoomed scale around 1.00×</text>`);
+  parts.push(`<text x="${W - M}" y="30" text-anchor="end" font-family="${MONO}" font-size="10.5" font-weight="600" letter-spacing=".6" fill="${captureColor(run)}">${esc(captureLine(run))}</text>`);
+
+  const legendItems = LANGUAGE_ORDER.map((language) => ({ language, name: LANGUAGE_INFO[language].name }));
+  const itemWidth = (name: string) => 8 + 5 + name.length * 6.1 + 15;
+  const legendW = legendItems.reduce((acc, item) => acc + itemWidth(item.name), 0) - 15;
+  let lx = W - M - legendW;
+  for (const item of legendItems) {
+    parts.push(`<rect x="${lx.toFixed(1)}" y="40" width="8" height="8" fill="${LANG_HEX[item.language]}"/>`);
+    parts.push(`<text x="${(lx + 13).toFixed(1)}" y="48" font-family="${SANS}" font-size="10.5" font-weight="650" fill="${INK_2}">${esc(item.name)}</text>`);
+    lx += itemWidth(item.name);
+  }
+
+  rawPanels.forEach((_, index) => {
+    const x = LEFT + index * (panelW + GAP);
+    parts.push(`<rect x="${x}" y="${TOP}" width="${panelW}" height="${PANEL_H}" fill="${SURFACE}"/>`);
+  });
+
+  const gridLeft = LEFT;
+  const gridRight = W - M;
+  for (const tick of scale.ticks) {
+    const ty = yAt(tick, TOP);
+    const isBaseline = Math.abs(tick - 1) < 1e-9;
+    if (!isBaseline) {
+      parts.push(`<line x1="${gridLeft}" x2="${gridRight}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${RULE_SOFT}" stroke-width="1"/>`);
+    }
+    parts.push(`<text x="${LEFT - 10}" y="${(ty + 3.4).toFixed(1)}" text-anchor="end" font-family="${MONO}" font-size="9.3" font-weight="${isBaseline ? 700 : 400}" fill="${isBaseline ? INK : INK_3}">${axisLabel(tick)}</text>`);
+  }
+  const baselineY = yAt(1, TOP);
+  parts.push(`<line x1="${gridLeft}" x2="${gridRight}" y1="${baselineY.toFixed(1)}" y2="${baselineY.toFixed(1)}" stroke="${INK}" stroke-width="1.3" stroke-dasharray="5 5" opacity=".6"/>`);
+  parts.push(`<text x="${gridRight - 4}" y="${(baselineY - 6).toFixed(1)}" text-anchor="end" font-family="${MONO}" font-size="8.8" fill="${INK_3}">${esc(baselineName)} baseline · 1.00×</text>`);
+
+  rawPanels.forEach((panel, index) => {
+    const x = LEFT + index * (panelW + GAP);
+    const y = TOP;
+    parts.push(`<rect x="${x}" y="${y}" width="${panelW}" height="${PANEL_H}" fill="none" stroke="${RULE}"/>`);
+    parts.push(`<text x="${x + 18}" y="${y + 29}" font-family="${SANS}" font-size="16" font-weight="760" letter-spacing="-0.2" fill="${INK}">${esc(panel.label)}</text>`);
+    parts.push(`<text x="${x + panelW - 18}" y="${y + 29}" text-anchor="end" font-family="${MONO}" font-size="9.3" fill="${INK_3}">${panel.total} kernel${panel.total === 1 ? "" : "s"} · ${esc(baselineName)} = 1.00×</text>`);
+
+    const barW = 26;
+    const barGap = 12;
+    const setW = barW * LANGUAGE_ORDER.length + barGap * (LANGUAGE_ORDER.length - 1);
+    const startX = x + (panelW - setW) / 2;
+    const centerY = y + centerOffset;
+    const bottomPlot = centerY + halfH;
+    const leader = [...panel.rows]
+      .filter((row) => row.avg !== undefined)
+      .sort((a, b) => b.avg!.value - a.avg!.value)[0];
+
+    panel.rows.forEach((row, i) => {
+      const bx = startX + i * (barW + barGap);
+      const rgb = LANG_HEX[row.language];
+      const labelX = bx + barW / 2;
+      if (row.avg === undefined) {
+        parts.push(`<text x="${labelX.toFixed(1)}" y="${centerY - 8}" text-anchor="middle" font-family="${MONO}" font-size="9" fill="#9c1c1c">no data</text>`);
+      } else {
+        const deviation = row.avg.value - 1;
+        const h = Math.max(2, Math.min(1, Math.abs(deviation) / scale.bound) * halfH);
+        const isLeader = leader !== undefined && leader.language === row.language;
+        let valueY: number;
+        if (deviation >= -1e-12) {
+          const top = centerY - h;
+          parts.push(`<rect x="${bx.toFixed(1)}" y="${top.toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" fill="${rgb}"/>`);
+          valueY = top - 7;
+        } else {
+          const top = centerY;
+          parts.push(`<rect x="${bx.toFixed(1)}" y="${top.toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" fill="${rgb}"/>`);
+          valueY = top + h + 14;
+        }
+        parts.push(`<text x="${labelX.toFixed(1)}" y="${valueY.toFixed(1)}" text-anchor="middle" font-family="${MONO}" font-size="10.3" font-weight="${isLeader ? 800 : 650}" fill="${INK}">${fmtRatio(row.avg.value)}</text>`);
+      }
+      parts.push(`<line x1="${(bx - 6).toFixed(1)}" x2="${(bx + barW + 6).toFixed(1)}" y1="${bottomPlot}" y2="${bottomPlot}" stroke="${RULE_STRONG}" stroke-width="1"/>`);
+      parts.push(`<text x="${labelX.toFixed(1)}" y="${bottomPlot + 42}" text-anchor="middle" font-family="${SANS}" font-size="10" font-weight="650" fill="${INK}">${esc(row.info.short)}</text>`);
+      if (row.avg !== undefined && row.avg.count < row.avg.total) {
+        parts.push(`<text x="${labelX.toFixed(1)}" y="${bottomPlot + 55}" text-anchor="middle" font-family="${MONO}" font-size="8" fill="${INK_3}">n=${row.avg.count}/${row.avg.total}</text>`);
+      }
+    });
+  });
+
+  parts.push(`<text x="${M}" y="${H - 8}" font-family="${MONO}" font-size="9" fill="${INK_3}">Score = (Π ${esc(baselineName)} median ÷ language median)^(1/n) over successful kernels · bars up are faster than ${esc(baselineName)}, bars down are slower · axis zoomed around 1.00×</text>`);
   parts.push(`</svg>`);
   return parts.join("\n");
 }
@@ -356,12 +503,19 @@ const CHART_BLOCK_END = "<!-- charts:end -->";
 
 function readmeChartBlock(run: RunRecord): string {
   const threads = [...run.threads].sort((a, b) => a - b);
+  const tiers = run.tiers ?? ["native"];
+  const mode = tiers.length > 1 ? "native + scaled" : tiers[0] === "scaled" ? "scaled seven-language" : "native full-size";
   const receipt = run.quick
     ? `**Current receipt: quick capture.** ${run.samplesRequested} samples per cell, worker counts ${threads.join(", ")}, smaller inputs. These charts exercise the pipeline and are not headline results. Run \`bun run bench && bun run bench:charts\` to replace them with a full capture.`
-    : `**Current receipt: full capture.** ${run.samplesRequested} samples per cell, worker counts ${threads.join(", ")}, captured ${fmtDate(run.startedAt)} on ${run.host.cpu}.`;
+    : `**Current receipt: ${mode} capture.** ${run.samplesRequested} samples per cell, worker counts ${threads.join(", ")}, captured ${fmtDate(run.startedAt)} on ${run.host.cpu}. Native full-size workloads: \`bun run bench -- --tier native\`.`;
   return [
     CHART_BLOCK_START,
     `> ${receipt}`,
+    "",
+    '<p align="center">',
+    '  <img src=".github/assets/charts/average.svg" alt="Overall average speed vs Rust: geometric mean of per-kernel speedups, higher is better" width="100%" />',
+    "</p>",
+    '<p align="center"><sub>Overall average vs Rust · geometric mean of per-kernel median speedups · higher is better · dashed baseline is Rust at 1.00×; the diverging axis is zoomed symmetrically around it.</sub></p>',
     "",
     '<p align="center">',
     '  <img src=".github/assets/charts/scoreboard.svg" alt="Multi-core scoreboard: median wall time relative to the fastest language per kernel" width="100%" />',
@@ -392,6 +546,7 @@ async function updateReadmeChartBlock(run: RunRecord): Promise<boolean> {
 }
 
 export interface GeneratedCharts {
+  average: string;
   scoreboard: string;
   scaling: string;
   readmeUpdated: boolean;
@@ -411,12 +566,14 @@ export async function generateReadmeCharts(): Promise<GeneratedCharts> {
     throw new Error(`Refusing to draw charts from an inconsistent receipt: ${errors.join("; ")}`);
   }
   await mkdir(CHART_DIR, { recursive: true });
+  const average = join(CHART_DIR, "average.svg");
   const scoreboard = join(CHART_DIR, "scoreboard.svg");
   const scaling = join(CHART_DIR, "scaling.svg");
+  await writeFile(average, `${buildAverage(run)}\n`, "utf8");
   await writeFile(scoreboard, `${buildScoreboard(run)}\n`, "utf8");
   await writeFile(scaling, `${buildScaling(run)}\n`, "utf8");
   const readmeUpdated = await updateReadmeChartBlock(run);
-  return { scoreboard, scaling, readmeUpdated, run };
+  return { average, scoreboard, scaling, readmeUpdated, run };
 }
 
 export { formatBenchmarkSize };

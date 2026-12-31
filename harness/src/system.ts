@@ -1,5 +1,5 @@
 import { availableParallelism, cpus, homedir, loadavg, release, type } from "node:os";
-import type { HostInfo, LanguageId, ToolchainInfo } from "@bench/core";
+import type { HostInfo, LanguageId, TierId, ToolchainInfo } from "@bench/core";
 import { bloodPath, languageEnv, ROOT } from "./config.ts";
 import { execCapture } from "./proc.ts";
 
@@ -49,21 +49,24 @@ export async function collectHost(): Promise<HostInfo> {
 
 export async function collectToolchains(): Promise<Record<LanguageId, ToolchainInfo>> {
   const bloodEnv = languageEnv("blood");
-  const [clang, clangxx, rustc, blood] = await Promise.all([
+  const [clang, clangxx, rustc, blood, go, python, bun] = await Promise.all([
     runText(["clang", "--version"]),
     runText(["clang++", "--version"]),
     runText(["rustc", "--version"]),
     runText([`${bloodPath()}/blood`, "--version"], bloodEnv),
+    runText(["go", "version"], languageEnv("go")),
+    runText(["python3", "--version"], languageEnv("python")),
+    Promise.resolve(`bun ${Bun.version}`),
   ]);
   const first = (s: string) => s.split("\n")[0]?.trim() || "unavailable";
   return {
     c: { version: first(clang), note: "Apple Clang provides both the C and C++ compilers on this host." },
     cpp: { version: first(clangxx), note: "Standard library threads (std::thread)." },
     rust: { version: first(rustc), note: "Direct rustc build; no Cargo dependencies." },
-    blood: {
-      version: first(blood),
-      note: `Installed under ${homedir()}/.blood; early pre-alpha compiler. Pool width set with BLOOD_THREADS.`,
-    },
+    blood: { version: first(blood), note: `Installed under ${homedir()}/.blood; early pre-alpha compiler. Pool width set with BLOOD_THREADS.` },
+    go: { version: first(go), note: "CGO disabled; goroutines with GOMAXPROCS matched to requested workers." },
+    python: { version: first(python), note: "CPython standard library only; multi-core uses forked worker processes (GIL)." },
+    typescript: { version: first(bun), note: "TypeScript 5 bundled by Bun 1.5 / JavaScriptCore JIT (not Node/V8)." },
   };
 }
 

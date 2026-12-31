@@ -1,0 +1,111 @@
+namespace bench_n_queens
+
+@overflow(wrap)
+fn count_from(row: u32, n: u32, cols: u64, d1: u64, d2: u64, mask: u64) -> u64 {
+    if row == n { return 1u64 }
+    let avail = mask & ~(cols | d1 | d2)
+    let total: u64 = 0u64
+    while avail != 0u64 {
+        let bit = avail & (0u64 - avail)
+        avail -= bit
+        total += count_from(row + 1u32, n, cols | bit, ((d1 | bit) << 1u64) & mask, (d2 | bit) >> 1u64, mask)
+    }
+    total
+}
+
+fn solve_code(code: u64, n: u32, mask: u64) -> u64 {
+    let cols = code & 0x1fffffu64
+    let d1 = (code >> 21u64) & 0x1fffffu64
+    let d2 = (code >> 42u64) & 0x1fffffu64
+    count_from(2u32, n, cols, d1, d2, mask)
+}
+
+@overflow(wrap)
+fn build_tasks(mut tasks: Vec<u64>, n: u32, mask: u64) {
+    for c1 in 0..n {
+        let b1 = 1u64 << c1.to_u64()
+        let x1 = (b1 << 1u64) & mask
+        let y1 = b1 >> 1u64
+        let avail = mask & ~(b1 | x1 | y1)
+        let rem = avail
+        while rem != 0u64 {
+            let b2 = rem & (0u64 - rem)
+            rem -= b2
+            let cols = b1 | b2
+            let d1 = ((x1 | b2) << 1u64) & mask
+            let d2 = (y1 | b2) >> 1u64
+            tasks.push(cols | (d1 << 21u64) | (d2 << 42u64))
+        }
+    }
+}
+
+@overflow(wrap)
+fn run_once(tasks: [u64], n: u32, mask: u64, threads: u64) -> u64 needs { std.tasks.Tasks } {
+    if threads <= 1u64 || tasks.len() == 0u64 {
+        let total: u64 = 0u64
+        for i in 0..tasks.len() {
+            total += solve_code(tasks[i], n, mask)
+        }
+        total
+    } else {
+        let partial = std.tasks.par_map_dynamic(tasks, 1u64, { code: u64 => solve_code(code, n, mask) })
+        let total: u64 = 0u64
+        for v in partial { total += v }
+        total
+    }
+}
+
+fn arg_u64(i: u64, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.arg(i) {
+        .Some(s) => std.num.parse_u64(s) ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let threads = arg_u64(0u64, 1u64)
+        let size = arg_u64(1u64, 15u64)
+        let warmup = arg_u64(2u64, 1u64)
+        let samples = arg_u64(3u64, 1u64)
+        let n = size.to_u32()
+        let mask = (1u64 << size) - 1u64
+        let tasks: Vec<u64> = Vec.with_capacity<u64>(size * size)
+        if size >= 2u64 {
+            build_tasks(mut tasks, n, mask)
+        }
+        let total: u64 = if size == 1u64 { 1u64 } else { 0u64 }
+        let w: u64 = 0u64
+        while w < warmup {
+            if size == 1u64 { total = 1u64 } else { total = run_once(tasks, n, mask, threads) }
+            w += 1u64
+        }
+        let times: Vec<u64> = Vec.with_capacity<u64>(samples)
+        let s: u64 = 0u64
+        while s < samples {
+            let t0 = std.perf.now_ns()
+            if size == 1u64 { total = 1u64 } else { total = run_once(tasks, n, mask, threads) }
+            let t1 = std.perf.now_ns()
+            times.push(t1 - t0)
+            s += 1u64
+        }
+        let text: str = "{\"checksum\":\""
+        std.text.push_u64(mut text, total)
+        text.push("\",\"samples_ns\":[")
+        for i in 0..samples {
+            if i > 0u64 { text.push(",") }
+            std.text.push_u64(mut text, times[i])
+        }
+        text.push("],\"threads\":")
+        std.text.push_u64(mut text, threads)
+        text.push(",\"size\":")
+        std.text.push_u64(mut text, size)
+        text.push("}\n")
+        try {
+            std.sys.Stdio.write_out(text)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1u8
+        }
+    }
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "n_queens_blood"
+    src: "."
+    entry: "bench_n_queens.main"
+    deps: []
+}

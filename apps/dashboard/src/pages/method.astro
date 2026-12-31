@@ -5,6 +5,7 @@ import {
   LANGUAGE_INFO,
   LANGUAGE_ORDER,
   benchmarks,
+  inActiveTier,
   formatDate,
   formatDuration,
   paritySummary,
@@ -18,7 +19,7 @@ const loadAfter = run.loadAfter?.length ? run.loadAfter.map((v) => v.toFixed(2))
 const rawHref = `/runs/${run.runId}.json`;
 const protocol = `${run.samplesRequested} samples · warm-up ${run.warmup} · workers ${run.threads.join(", ")}${run.quick ? " · quick inputs" : ""}`;
 const checksums = benchmarks.map((benchmark) => {
-  const cells = run.cells.filter((c) => c.benchmark === benchmark && c.status === "ok");
+  const cells = run.cells.filter((c) => inActiveTier(c) && c.benchmark === benchmark && c.status === "ok");
   return {
     benchmark,
     checksum: cells[0]?.checksum ?? "—",
@@ -92,7 +93,7 @@ const metricLine = "Every timed invocation receives warmup=1 and samples=1; only
       <article class="prose">
         <h2>What is compared</h2>
         <p>
-          The same five kernels are implemented in C, C++, Rust and Blood. Within a benchmark every language runs
+          The same nine kernels are implemented in C, C++, Rust, Blood, Go, Python and TypeScript on Bun. Within a benchmark every language runs
           the same algorithm on the same deterministically generated inputs, with the same data layout and operation
           order. There is no BLAS, no external sorting or factoring library, no assembly and no hand-written SIMD
           intrinsics. Compiler auto-vectorisation is allowed. Rust and Blood implementations use no
@@ -187,6 +188,16 @@ const metricLine = "Every timed invocation receives warmup=1 and samples=1; only
           has a successful cell; it is a convenience, not a claim that one language wins at everything.
         </p>
 
+        <h2 id="average">The overall average</h2>
+        <p>
+          The overview also shows one summary number per language relative to Rust: the geometric mean of
+          <code>Rust median ÷ language median</code> across kernels at the chosen worker count. Every kernel where both
+          Rust and that language produced a successful, checksum-verified result counts once. Rust is the 1.00× baseline
+          by definition; bars above the dashed line are faster than Rust overall, and bars below it are slower. The
+          average is a descriptive summary of this receipt, not a confidence interval, and partial coverage is shown
+          explicitly as <code>n=x/y</code>. Per-kernel uncertainty stays in the bootstrap intervals.
+        </p>
+
         <h2 id="noise">The noise floor</h2>
         <p>
           Close races need a control. For each benchmark the harness runs the C binary against itself at{" "}
@@ -261,7 +272,7 @@ const metricLine = "Every timed invocation receives warmup=1 and samples=1; only
                     </td>
                     <td class="mono" style="font-size: 0.7rem">{run.toolchains[language]?.version ?? "not recorded"}</td>
                     <td class="mono" style="font-size: 0.68rem; line-height: 1.55">
-                      {run.commandPolicy[language]}
+                      {(run.commandPolicy as Record<string, string>)[language]}
                     </td>
                   </tr>
                 ))
@@ -281,7 +292,7 @@ const metricLine = "Every timed invocation receives warmup=1 and samples=1; only
           <li><strong>One machine, one moment.</strong> These numbers describe this Apple M4 with {run.host.logicalCores} logical cores and this software snapshot. They are not a universal language ranking.</li>
           <li><strong>Heterogeneous cores.</strong> macOS schedules threads across {run.host.performanceCores ?? "performance"} performance and {run.host.efficiencyCores ?? "efficiency"} efficiency cores; there is no affinity pinning. A 10-worker run has ten OS threads, not ten equal cores.</li>
           <li><strong>One C compiler.</strong> C and C++ both use Apple Clang 17. Another C compiler (GCC, a newer LLVM) could change the C column.</li>
-          <li><strong>Fixed algorithms, not libraries.</strong> Matrix multiply is cache-blocked but not BLAS; sort is a stable merge sort with a sequential merge fan-in; N-body is an ensemble of independent five-body systems. A different algorithm would tell a different story.</li>
+          <li><strong>Fixed algorithms, not libraries.</strong> Matrix multiply is cache-blocked but not BLAS; sort is a stable merge sort with a sequential merge fan-in; N-body is an ensemble of independent five-body systems; binary trees allocate one node at a time; STREAM rotates buffer roles so no pass is dead code. A different algorithm would tell a different story.</li>
           <li><strong>Machine load.</strong> The capture recorded load averages of {loadBefore} before and {loadAfter} after. Any load above the configured limit is noted in the receipt; the A/A controls give a per-benchmark sanity check.</li>
           <li><strong>Quick captures are smoke tests.</strong> {run.quick ? "This receipt is a quick capture: smaller inputs, fewer samples and only the extreme worker counts. Do not compare it with full runs." : "This is a full capture; the raw receipt records its exact sizes and samples."}</li>
           <li><strong>Single-machine timing.</strong> Timings use monotonic clocks inside each process. Process startup, input generation and dashboard rendering are outside the timed region.</li>

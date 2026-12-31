@@ -1,0 +1,167 @@
+---
+import { LANGUAGE_INFO, symmetricRatioScale } from "@bench/core";
+import {
+  averageBaseline,
+  formatRatio,
+  geomeanVsBaseline,
+  languages,
+  modeLabel,
+  modes,
+  threadsForMode,
+} from "../lib/data.ts";
+
+const baselineName = LANGUAGE_INFO[averageBaseline].name;
+
+const rawPanels = modes.map((mode) => {
+  const threads = threadsForMode(mode);
+  const rows = languages.map((language) => {
+    const avg = geomeanVsBaseline(language, threads);
+    return {
+      language,
+      name: LANGUAGE_INFO[language].name,
+      shortName: LANGUAGE_INFO[language].short,
+      isBaseline: language === averageBaseline,
+      value: avg?.value,
+      count: avg?.count,
+      total: avg?.total,
+    };
+  });
+  const total = rows.find((r) => r.value !== undefined)?.total ?? 0;
+  return { mode, label: modeLabel(mode), threads, rows, total };
+});
+
+const allValues = rawPanels.flatMap((panel) => panel.rows.map((r) => r.value ?? 1));
+const maxDeviation = Math.max(0.02, ...allValues.map((value) => Math.abs(value - 1)));
+const scale = symmetricRatioScale(maxDeviation);
+const axisPct = (tick: number) => 50 + ((tick - 1) / scale.bound) * 50;
+
+const panels = rawPanels.map((panel) => {
+  const sorted = panel.rows.filter((r) => r.value !== undefined).sort((a, b) => b.value! - a.value!);
+  const leader = sorted[0]?.language;
+  const rows = panel.rows.map((row, index) => {
+    const deviation = row.value === undefined ? 0 : row.value - 1;
+    return {
+      ...row,
+      index,
+      leader: row.language === leader,
+      direction: deviation >= -1e-12 ? ("up" as const) : ("down" as const),
+      heightPct: row.value === undefined ? 0 : Math.min(1, Math.abs(deviation) / scale.bound) * 50,
+    };
+  });
+  const summary = sorted.map((r) => `${r.name} ${formatRatio(r.value!)}`).join(", ");
+  return { ...panel, rows, summary };
+});
+---
+
+<section class="average-section" aria-labelledby="average-title" data-average-section>
+  <div class="average-head">
+    <div>
+      <h3 id="average-title">Overall average vs {baselineName}</h3>
+      <p>
+        One score per language across all kernels. Each kernel contributes {baselineName} median ÷ language median; the
+        score is their geometric mean, so every kernel counts once. Above the dashed line is faster than {baselineName};
+        below it is slower.
+      </p>
+    </div>
+    <span class="average-basis">
+      {formatRatio(1 - scale.bound)} – {formatRatio(1 + scale.bound)} scale
+    </span>
+  </div>
+
+  <div class="average-grid">
+    {
+      panels.map((panel) => (
+        <div class="avg-panel">
+          <div class="avg-panel-head">
+            <h4>
+              {panel.label} · {panel.threads} worker{panel.threads === 1 ? "" : "s"}
+            </h4>
+            <span>
+              {panel.total} kernel{panel.total === 1 ? "" : "s"} · {baselineName} = 1.00×
+            </span>
+          </div>
+
+          <div
+            class="avg-chart"
+            style={`--avg-cols:${panel.rows.length}`}
+            role="img"
+            aria-label={`${panel.label}: overall average speed versus ${baselineName}, higher is better. ${panel.summary}`}
+          >
+            <div class="avg-plot-wrap">
+              <div class="avg-yaxis" aria-hidden="true">
+                {scale.ticks.map((tick) => (
+                  <span
+                    class:list={["avg-ytick", { "avg-ytick--base": Math.abs(tick - 1) < 1e-9 }]}
+                    style={`bottom:${axisPct(tick).toFixed(2)}%`}
+                  >
+                    {tick.toFixed(2)}×
+                  </span>
+                ))}
+              </div>
+
+              <div class="avg-plot">
+                <div class="avg-gridlines" aria-hidden="true">
+                  {scale.ticks.map((tick) => (
+                    <span class="avg-gridline" style={`bottom:${axisPct(tick).toFixed(2)}%`} />
+                  ))}
+                </div>
+                <div class="avg-baseline" aria-hidden="true">
+                  <span>{baselineName} · 1.00×</span>
+                </div>
+
+                <div class="avg-bars">
+                  {panel.rows.map((row) => (
+                    <div
+                      class="avg-bar-col"
+                      style={`--bar-i:${row.index}`}
+                      title={
+                        row.value !== undefined
+                          ? `${row.name}: ${formatRatio(row.value)} vs ${baselineName}${row.count !== undefined && row.total !== undefined ? ` · ${row.count}/${row.total} kernels` : ""}`
+                          : `${row.name}: no data`
+                      }
+                    >
+                      {row.value !== undefined ? (
+                        <div
+                          class:list={[
+                            "avg-bar",
+                            `avg-bar--${row.direction}`,
+                            `lang-${row.language}`,
+                            { "is-leader": row.leader, "is-baseline": row.isBaseline },
+                          ]}
+                          style={`--bar-h:${Math.max(0.8, row.heightPct).toFixed(2)}%; --bar-i:${row.index}`}
+                        >
+                          <span class="avg-bar-value">{formatRatio(row.value)}</span>
+                        </div>
+                      ) : (
+                        <span class="avg-bar-missing">no data</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div class="avg-xlabels" aria-hidden="true">
+              {panel.rows.map((row) => (
+                <div class="avg-xlabel" style={`--bar-i:${row.index}`}>
+                  <strong class:list={{ "is-baseline": row.isBaseline }}>{row.shortName}</strong>
+                  {row.leader && <span class="avg-xflag avg-xflag--leader">leader</span>}
+                  {row.value !== undefined && row.count !== undefined && row.total !== undefined && row.count < row.total && (
+                    <span class="avg-xflag">n={row.count}/{row.total}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ))
+    }
+  </div>
+
+  <p class="average-note">
+    The vertical axis is zoomed symmetrically around {baselineName} at 1.00× (here {formatRatio(1 - scale.bound)} – {formatRatio(1 + scale.bound)})
+    so small differences stay readable; bars show distance from parity, not magnitude from zero. A kernel counts only
+    when both {baselineName} and that language produced a successful, checksum-verified result. This is a descriptive
+    summary, not a confidence interval — per-kernel uncertainty stays in the charts and table below.
+  </p>
+</section>

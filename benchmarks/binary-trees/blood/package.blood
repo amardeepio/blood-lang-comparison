@@ -1,0 +1,6 @@
+Package {
+    name: "binary_trees_blood"
+    src: "."
+    entry: "bench_binary_trees.main"
+    deps: []
+}

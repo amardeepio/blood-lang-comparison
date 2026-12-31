@@ -1,0 +1,118 @@
+namespace bench_record_parse
+
+const RECORD_LEN: u64 = 11u64
+const CHUNK_RECORDS: u64 = 8192u64
+const VALUE_MOD: u64 = 10000000000u64
+
+@overflow(wrap)
+fn mix64(z0: u64) -> u64 {
+    let z = z0 + 0x9e3779b97f4a7c15u64
+    z = (z ^ (z >> 30u64)) * 0xbf58476d1ce4e5b9u64
+    z = (z ^ (z >> 27u64)) * 0x94d049bb133111ebu64
+    z ^ (z >> 31u64)
+}
+
+fn init_records(mut buf: [u8], size: u64) {
+    for i in 0..size {
+        let x0 = mix64(i ^ 0x13198a2e03707344u64) % VALUE_MOD
+        let x = x0
+        let base = i * RECORD_LEN
+        let j: u64 = 10u64
+        while j > 0u64 {
+            j -= 1u64
+            buf[base + j] = 48u8 + (x % 10u64).to_u8()
+            x /= 10u64
+        }
+        buf[base + 10u64] = 10u8
+    }
+}
+
+@overflow(wrap)
+fn parse_region(buf: [u8], start: u64, end: u64) -> u64 {
+    let total: u64 = 0u64
+    for i in start..end {
+        let base = i * RECORD_LEN
+        let value: u64 = 0u64
+        for j in 0..10u64 {
+            value = value * 10u64 + (buf[base + j] - 48u8).to_u64()
+        }
+        total += value
+    }
+    total
+}
+
+fn min_u64(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+@overflow(wrap)
+fn run_once(buf: [u8], size: u64, threads: u64, mut partials: [u64]) -> u64 needs { std.tasks.Tasks } {
+    if threads <= 1u64 {
+        parse_region(buf, 0u64, size)
+    } else {
+        std.tasks.par_for_chunks_mut(mut partials, 1u64, { chunk: u64, mut part: [u64] =>
+            let start = chunk * CHUNK_RECORDS
+            if start < size {
+                part[0] = parse_region(buf, start, min_u64(start + CHUNK_RECORDS, size))
+            } else {
+                part[0] = 0u64
+            }
+        })
+        let total: u64 = 0u64
+        for i in 0..partials.len() { total += partials[i] }
+        total
+    }
+}
+
+fn arg_u64(i: u64, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.arg(i) {
+        .Some(s) => std.num.parse_u64(s) ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let threads = arg_u64(0u64, 1u64)
+        let size = arg_u64(1u64, 12000000u64)
+        let warmup = arg_u64(2u64, 1u64)
+        let samples = arg_u64(3u64, 1u64)
+        let buf: Vec<u8> = Vec.filled<u8>(size * RECORD_LEN, 0u8)
+        init_records(mut buf, size)
+        let chunk_count = (size + CHUNK_RECORDS - 1u64) / CHUNK_RECORDS
+        let partials: Vec<u64> = Vec.filled<u64>(chunk_count, 0u64)
+        let w: u64 = 0u64
+        while w < warmup {
+            let _ = run_once(buf, size, threads, mut partials)
+            w += 1u64
+        }
+        let times: Vec<u64> = Vec.with_capacity<u64>(samples)
+        let sum: u64 = 0u64
+        let s: u64 = 0u64
+        while s < samples {
+            let t0 = std.perf.now_ns()
+            sum = run_once(buf, size, threads, mut partials)
+            let t1 = std.perf.now_ns()
+            times.push(t1 - t0)
+            s += 1u64
+        }
+        let text: str = "{\"checksum\":\""
+        std.text.push_u64(mut text, sum)
+        text.push("\",\"samples_ns\":[")
+        for i in 0..samples {
+            if i > 0u64 { text.push(",") }
+            std.text.push_u64(mut text, times[i])
+        }
+        text.push("],\"threads\":")
+        std.text.push_u64(mut text, threads)
+        text.push(",\"size\":")
+        std.text.push_u64(mut text, size)
+        text.push("}\n")
+        try {
+            std.sys.Stdio.write_out(text)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1u8
+        }
+    }
+}
