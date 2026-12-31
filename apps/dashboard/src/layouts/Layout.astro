@@ -1,0 +1,94 @@
+---
+import "@fontsource-variable/archivo";
+import "@fontsource-variable/jetbrains-mono";
+import "../styles/global.css";
+import { formatDate, run } from "../lib/data.ts";
+
+interface Props {
+  title?: string;
+  description?: string;
+  section?: "overview" | "benchmarks" | "method";
+}
+
+const {
+  title,
+  description = "Read-only benchmark dashboard comparing C, C++, Rust and Blood on an Apple M4, measured by a Bun CLI harness.",
+  section = "overview",
+} = Astro.props;
+
+const pageTitle = title ? `${title} · bench/lab` : "bench/lab — C, C++, Rust and Blood on one Apple M4";
+const rawHref = `/runs/${run.runId}.json`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="generator" content={Astro.generator} />
+    <meta name="theme-color" content="#edf2f6" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{pageTitle}</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/" aria-label="bench/lab home">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="brand-word">bench<span>/</span>lab</span>
+          <span class="brand-tag">C · C++ · Rust · Blood</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a class="nav-overview" href="/#scoreboard">Scoreboard</a>
+          <a class="nav-method" href="/method/" aria-current={section === "method" ? "page" : undefined}>Method</a>
+          <a class="nav-raw" href={rawHref} download>
+            <span>Raw receipt</span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+              <path d="M8 2v8.5M4.5 7.2 8 10.7l3.5-3.5M2.5 13.5h11" />
+            </svg>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-inner">
+          <div>
+            <p class="footer-title">Numbers, or it didn’t happen.</p>
+            <p class="footer-copy">
+              Every figure in this dashboard came from a CLI receipt: same source tree, exact checksum gate,
+              interleaved samples, and a read-only web surface. Nothing here was typed in by hand.
+            </p>
+          </div>
+          <div>
+            <p class="footer-label">Reproduce on your machine</p>
+            <code class="footer-cmd">bun install
+bun run bench:check
+bun run bench
+bun run dashboard:build</code>
+          </div>
+          <div class="footer-meta">
+            <p class="footer-label">This snapshot</p>
+            <span>Run <span class="mono">{run.runId}</span></span>
+            <span>Captured {formatDate(run.startedAt)}</span>
+            <span>{run.host.cpu} · {run.host.logicalCores} logical cores</span>
+            <span><a href={rawHref} download>Download raw JSON receipt</a></span>
+            <span><a href="/method/">Method, flags and limits</a></span>
+          </div>
+        </div>
+        <div class="footer-base">
+          <span>bench/lab · benchmark receipt dashboard</span>
+          <span>Bun {run.bunVersion ?? "1.5.0"} · Astro · {run.quick ? "quick capture" : `${run.samplesRequested} samples per cell`}</span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,129 @@
+namespace bench_matmul
+
+const ROW_BLOCK: u64 = 16u64
+const K_BLOCK: u64 = 64u64
+const J_BLOCK: u64 = 64u64
+const FNV_OFFSET: u64 = 14695981039346656037u64
+const FNV_PRIME: u64 = 1099511628211u64
+
+fn min_u64(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+fn matmul_chunk(a: [u64], b: [u64], mut c: [u64], n: u64, row0: u64, rows: u64) {
+    let local: u64 = 0u64
+    while local < rows {
+        let i_end = min_u64(local + ROW_BLOCK, rows)
+        for i in local..i_end {
+            for j in 0..n {
+                c[i * n + j] = 0u64
+            }
+        }
+        let kk: u64 = 0u64
+        while kk < n {
+            let k_end = min_u64(kk + K_BLOCK, n)
+            let jj: u64 = 0u64
+            while jj < n {
+                let j_end = min_u64(jj + J_BLOCK, n)
+                for i in local..i_end {
+                    let cbase = i * n
+                    let abase = (row0 + i) * n
+                    for k in kk..k_end {
+                        let av = a[abase + k]
+                        let bbase = k * n
+                        for j in jj..j_end {
+                            c[cbase + j] += av * b[bbase + j]
+                        }
+                    }
+                }
+                jj += J_BLOCK
+            }
+            kk += K_BLOCK
+        }
+        local += ROW_BLOCK
+    }
+}
+
+fn run_once(a: [u64], b: [u64], mut c: [u64], n: u64, threads: u64) needs { std.tasks.Tasks } {
+    if threads <= 1u64 {
+        matmul_chunk(a, b, mut c, n, 0u64, n)
+    } else {
+        std.tasks.par_for_chunks_mut(mut c, ROW_BLOCK * n, { chunk: u64, mut part: [u64] =>
+            let rows = part.len() / n
+            matmul_chunk(a, b, mut part, n, chunk * ROW_BLOCK, rows)
+        })
+    }
+}
+
+@overflow(wrap)
+fn checksum(c: [u64], n: u64) -> u64 {
+    let total: u64 = 0u64
+    for i in 0..n {
+        let h: u64 = FNV_OFFSET
+        for j in 0..n {
+            h ^= c[i * n + j]
+            h *= FNV_PRIME
+        }
+        total += h
+    }
+    total
+}
+
+fn arg_u64(i: u64, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.arg(i) {
+        .Some(s) => std.num.parse_u64(s) ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let threads = arg_u64(0u64, 1u64)
+        let n = arg_u64(1u64, 1024u64)
+        let warmup = arg_u64(2u64, 1u64)
+        let samples = arg_u64(3u64, 1u64)
+        let cells = n * n
+        let a: Vec<u64> = Vec.with_capacity<u64>(cells)
+        let b: Vec<u64> = Vec.with_capacity<u64>(cells)
+        let c: Vec<u64> = Vec.filled<u64>(cells, 0u64)
+        for i in 0..n {
+            for j in 0..n {
+                a.push(((i * 7u64 + j * 13u64 + 3u64) % 11u64) + 1u64)
+                b.push(((i * 5u64 + j * 3u64 + 1u64) % 7u64) + 1u64)
+            }
+        }
+        let w: u64 = 0u64
+        while w < warmup {
+            run_once(a, b, mut c, n, threads)
+            w += 1u64
+        }
+        let times: Vec<u64> = Vec.with_capacity<u64>(samples)
+        let s: u64 = 0u64
+        while s < samples {
+            let t0 = std.perf.now_ns()
+            run_once(a, b, mut c, n, threads)
+            let t1 = std.perf.now_ns()
+            times.push(t1 - t0)
+            s += 1u64
+        }
+        let sum = checksum(c, n)
+        let out: str = "{\"checksum\":\""
+        std.text.push_u64(mut out, sum)
+        out.push("\",\"samples_ns\":[")
+        for i in 0..samples {
+            if i > 0u64 { out.push(",") }
+            std.text.push_u64(mut out, times[i])
+        }
+        out.push("],\"threads\":")
+        std.text.push_u64(mut out, threads)
+        out.push(",\"size\":")
+        std.text.push_u64(mut out, n)
+        out.push("}\n")
+        try {
+            std.sys.Stdio.write_out(out)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}

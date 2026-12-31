@@ -1,0 +1,350 @@
+---
+import Layout from "../layouts/Layout.astro";
+import {
+  BENCHMARK_INFO,
+  LANGUAGE_INFO,
+  LANGUAGE_ORDER,
+  benchmarks,
+  formatDate,
+  formatDuration,
+  paritySummary,
+  run,
+  formatBenchmarkSize,
+} from "../lib/data.ts";
+
+const parity = paritySummary();
+const loadBefore = run.loadBefore?.length ? run.loadBefore.map((v) => v.toFixed(2)).join(" / ") : "not recorded";
+const loadAfter = run.loadAfter?.length ? run.loadAfter.map((v) => v.toFixed(2)).join(" / ") : "not recorded";
+const rawHref = `/runs/${run.runId}.json`;
+const protocol = `${run.samplesRequested} samples · warm-up ${run.warmup} · workers ${run.threads.join(", ")}${run.quick ? " · quick inputs" : ""}`;
+const checksums = benchmarks.map((benchmark) => {
+  const cells = run.cells.filter((c) => c.benchmark === benchmark && c.status === "ok");
+  return {
+    benchmark,
+    checksum: cells[0]?.checksum ?? "—",
+    cells: cells.length,
+    size: cells[0]?.size ?? 0,
+  };
+});
+const metricLine = "Every timed invocation receives warmup=1 and samples=1; only the single measured sample is kept.";
+---
+
+<Layout
+  title="Method"
+  description="Protocol, correctness gates, statistical method, toolchains and limitations behind the bench/lab snapshot."
+  section="method"
+>
+  <div class="wrap">
+    <div class="page-top">
+      <a class="breadcrumb" href="/">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true">
+          <path d="M13 8H3M7 4 3 8l4 4" />
+        </svg>
+        Back to the dashboard
+      </a>
+    </div>
+
+    <header class="page-head">
+      <div class="page-head-copy">
+        <h1>How these numbers were made</h1>
+        <p class="page-lede">
+          A benchmark is an argument. This page is the evidence behind ours: what was held constant, how correctness
+          was gated, how uncertainty was estimated, and where the result stops being useful.
+        </p>
+      </div>
+      <dl class="fact-list">
+        <div class="fact-row">
+          <dt>Host</dt>
+          <dd>{run.host.cpu}</dd>
+        </div>
+        <div class="fact-row">
+          <dt>Cores</dt>
+          <dd>
+            {run.host.logicalCores} logical
+            {run.host.performanceCores && run.host.efficiencyCores
+              ? ` · ${run.host.performanceCores}P + ${run.host.efficiencyCores}E`
+              : ""}
+          </dd>
+        </div>
+        <div class="fact-row">
+          <dt>System</dt>
+          <dd>{run.host.os} · {run.host.arch}</dd>
+        </div>
+        <div class="fact-row">
+          <dt>Protocol</dt>
+          <dd>{protocol}</dd>
+        </div>
+        <div class="fact-row">
+          <dt>Capture</dt>
+          <dd>
+            {formatDate(run.startedAt)}
+            <small>{formatDuration(run.durationMs)} · Bun {run.bunVersion ?? "1.5.0"} · read-only dashboard</small>
+          </dd>
+        </div>
+        <div class="fact-row">
+          <dt>Raw receipt</dt>
+          <dd><a class="text-link" href={rawHref} download>Download JSON</a></dd>
+        </div>
+      </dl>
+    </header>
+
+    <div class="method-layout">
+      <article class="prose">
+        <h2>What is compared</h2>
+        <p>
+          The same five kernels are implemented in C, C++, Rust and Blood. Within a benchmark every language runs
+          the same algorithm on the same deterministically generated inputs, with the same data layout and operation
+          order. There is no BLAS, no external sorting or factoring library, no assembly and no hand-written SIMD
+          intrinsics. Compiler auto-vectorisation is allowed. Rust and Blood implementations use no
+          <code>unsafe</code>.
+        </p>
+        <p>
+          C and C++ are compiled by the same Apple Clang toolchain, so this is not a C-versus-GCC comparison. Rust is
+          compiled directly by <code>rustc</code> with one codegen unit. Blood is compiled by its own self-hosted
+          compiler with LLVM ThinLTO. The compiler version and complete build command for every cell are in the raw
+          receipt.
+        </p>
+
+        <h2>Protocol</h2>
+        <p>
+          The Bun CLI builds every binary, runs a small cross-language parity check, waits for the machine to be quiet
+          when configured, then captures the run. Each benchmark binary uses the same argv contract:
+          <code>binary threads size warmup samples</code> and prints one JSON object with its checksum and sample
+          timings.
+        </p>
+        <div class="code-block">binary &lt;threads&gt; &lt;size&gt; 1 1
+→ &#123;"checksum":"0x…","samples_ns":[…],"threads":N,"size":S&#125;</div>
+        <p style="margin-top: 14px">
+          {metricLine} The timed region contains the kernel, worker creation/joining and any allocations the algorithm
+          performs. It excludes input generation, process startup, JSON printing and checksum computation. For every
+          benchmark and worker count, the four languages are shuffled deterministically and run interleaved within
+          each round, so slow thermal drift does not systematically favour one compiler.
+        </p>
+        <ul>
+          <li><strong>Workers:</strong> {run.threads.join(", ")}. The headline “multi-core” count is {run.maxThreads}; the single-core path is one worker.</li>
+          <li><strong>Thread control:</strong> C uses pthreads, C++ uses <code>std::thread</code>, Rust uses scoped <code>std::thread</code>, and Blood uses its pool with <code>BLOOD_THREADS</code> set to the requested worker count.</li>
+          <li><strong>Samples:</strong> {run.samplesRequested} measured samples per benchmark × worker count × language. One warm-up invocation is run before each measured invocation; its time is discarded.</li>
+          <li><strong>Memory:</strong> peak RSS is measured separately once for the 1-worker and {run.maxThreads}-worker cells with <code>/usr/bin/time -l</code>. It is not part of the timed sample.</li>
+          <li><strong>Machine state:</strong> 1-minute load average before capture was {loadBefore}; after capture {loadAfter}.</li>
+        </ul>
+
+        <h2 id="correctness">The checksum gate</h2>
+        <p>
+          Speed means nothing if the program computed the wrong thing. Each kernel emits a 64-bit checksum over its
+          full logical output. Integer kernels must match exactly; floating-point kernels keep the same operation
+          order, and C/C++ are built with <code>-ffp-contract=off</code>, so they must match bit-for-bit too. Blood’s
+          arithmetic model does not fuse multiply-add implicitly. C is not treated as an oracle: small inputs are
+          checked independently by <code>bun run bench:check</code>, and full-size cells must agree with one another.
+        </p>
+        <p>
+          The CLI’s publish step recomputes every summary and refuses to write dashboard data if two successful cells
+          for one benchmark disagree on the checksum. A cell that crashes, times out or changes checksum between
+          rounds is marked <code>failed</code>, cleared of samples and shown as failed rather than dropped silently.
+        </p>
+        <div class="table-scroll" style="margin-top: 18px">
+          <table class="data-table" style="min-width: 560px">
+            <caption>Checksum gate for this receipt</caption>
+            <thead>
+              <tr>
+                <th scope="col">Benchmark</th>
+                <th scope="col">Size</th>
+                <th scope="col">Checksum</th>
+                <th scope="col" class="num">Agreeing cells</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                checksums.map((row) => (
+                  <tr>
+                    <td class="cell-bench">{BENCHMARK_INFO[row.benchmark].name}</td>
+                    <td class="num">{formatBenchmarkSize(row.benchmark, row.size)}</td>
+                    <td class="mono" style="font-size: 0.72rem">{row.checksum}</td>
+                    <td class="num">{row.cells}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+        <p style="margin-top: 14px">
+          {parity.fail === 0 && parity.failedCells === 0
+            ? `All ${parity.totalOk} measured cells passed.`
+            : `${parity.totalOk} cells passed; ${parity.failedCells} failed and are excluded from comparisons.`}
+        </p>
+
+        <h2 id="statistics">Statistics and uncertainty</h2>
+        <p>
+          Each cell is summarised by the median of its samples. Its 95% interval is a deterministic bootstrap over
+          samples (2,000 resamples, percentile interval). No sample is removed as an outlier. “vs C” is the C median
+          divided by the language median at the same benchmark and worker count; its interval is a paired bootstrap
+          over rounds because the languages were interleaved within each round.
+        </p>
+        <p>
+          A verdict of <span class="verdict verdict--faster">faster than C</span> means the paired 95% interval lies
+          entirely above 1.00×; <span class="verdict verdict--slower">slower than C</span> means it lies entirely below
+          1.00×; anything spanning 1.00× is <span class="verdict verdict--noise">within noise</span>. The table keeps C
+          itself as the baseline. The geometric mean in the summary weights benchmarks equally only when a language
+          has a successful cell; it is a convenience, not a claim that one language wins at everything.
+        </p>
+
+        <h2 id="noise">The noise floor</h2>
+        <p>
+          Close races need a control. For each benchmark the harness runs the C binary against itself at{" "}
+          {run.maxThreads} workers under two labels, alternating order for at least ten rounds. The ratio of the two
+          medians should be 1.00. A control whose interval excludes 1.00 is a warning that small language gaps at that
+          benchmark should be read cautiously.
+        </p>
+        {
+          run.aaControls.length > 0 ? (
+            <div class="table-scroll" style="margin-top: 18px">
+              <table class="data-table" style="min-width: 620px">
+                <caption>A/A controls: same C binary, two labels, {run.maxThreads} workers</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Benchmark</th>
+                    <th scope="col" class="num">B/A ratio</th>
+                    <th scope="col">95% CI</th>
+                    <th scope="col">Reading</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {run.aaControls.map((aa) => {
+                    const includesOne = aa.ratioCi[0] <= 1 && aa.ratioCi[1] >= 1;
+                    return (
+                      <tr>
+                        <td class="cell-bench">{BENCHMARK_INFO[aa.benchmark].name}</td>
+                        <td class="num">{aa.ratioBOverA.toFixed(3)}</td>
+                        <td class="mono" style="font-size: 0.72rem">
+                          {aa.ratioCi[0].toFixed(3)} – {aa.ratioCi[1].toFixed(3)}
+                        </td>
+                        <td>
+                          <span class:list={["verdict", includesOne ? "verdict--faster" : "verdict--noise"]}>
+                            {includesOne ? "within noise" : "drift signal"}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p>No A/A controls were captured in this receipt.</p>
+          )
+        }
+
+        <h2>Toolchains and flags</h2>
+        <p>
+          Flags are matched at the level of “optimised release build, native CPU, no fast-math”. C and C++ use the
+          same Clang flags; Rust uses equivalent codegen settings; Blood uses its documented release, opt and LTO
+          settings. Full commands are listed in the raw receipt and on each benchmark page.
+        </p>
+        <div class="table-scroll" style="margin-top: 18px">
+          <table class="data-table" style="min-width: 760px">
+            <caption>Recorded toolchains and command policy</caption>
+            <thead>
+              <tr>
+                <th scope="col">Language</th>
+                <th scope="col">Recorded version</th>
+                <th scope="col">Command policy</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                LANGUAGE_ORDER.map((language) => (
+                  <tr>
+                    <td>
+                      <span class:list={["cell-lang", `lang-${language}`]}>
+                        <span class="lang-square" aria-hidden="true" />
+                        {LANGUAGE_INFO[language].name}
+                      </span>
+                    </td>
+                    <td class="mono" style="font-size: 0.7rem">{run.toolchains[language]?.version ?? "not recorded"}</td>
+                    <td class="mono" style="font-size: 0.68rem; line-height: 1.55">
+                      {run.commandPolicy[language]}
+                    </td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+        <p style="margin-top: 14px">
+          Blood is early pre-alpha software (pinned here to <strong>0.0.28</strong>; the website changelog lagged at
+          0.0.27 when this run was prepared). Its language and standard library can change between releases, so the
+          compiler version belongs to every result. The Blood installer, when used, is run manually and verified
+          against the published release checksums.
+        </p>
+
+        <h2>Limits of this snapshot</h2>
+        <ul>
+          <li><strong>One machine, one moment.</strong> These numbers describe this Apple M4 with {run.host.logicalCores} logical cores and this software snapshot. They are not a universal language ranking.</li>
+          <li><strong>Heterogeneous cores.</strong> macOS schedules threads across {run.host.performanceCores ?? "performance"} performance and {run.host.efficiencyCores ?? "efficiency"} efficiency cores; there is no affinity pinning. A 10-worker run has ten OS threads, not ten equal cores.</li>
+          <li><strong>One C compiler.</strong> C and C++ both use Apple Clang 17. Another C compiler (GCC, a newer LLVM) could change the C column.</li>
+          <li><strong>Fixed algorithms, not libraries.</strong> Matrix multiply is cache-blocked but not BLAS; sort is a stable merge sort with a sequential merge fan-in; N-body is an ensemble of independent five-body systems. A different algorithm would tell a different story.</li>
+          <li><strong>Machine load.</strong> The capture recorded load averages of {loadBefore} before and {loadAfter} after. Any load above the configured limit is noted in the receipt; the A/A controls give a per-benchmark sanity check.</li>
+          <li><strong>Quick captures are smoke tests.</strong> {run.quick ? "This receipt is a quick capture: smaller inputs, fewer samples and only the extreme worker counts. Do not compare it with full runs." : "This is a full capture; the raw receipt records its exact sizes and samples."}</li>
+          <li><strong>Single-machine timing.</strong> Timings use monotonic clocks inside each process. Process startup, input generation and dashboard rendering are outside the timed region.</li>
+        </ul>
+
+        <h2>Reproduce it</h2>
+        <p>
+          The harness, benchmarks and dashboard live in one Bun workspace. From the repository root, with Bun 1.5.0
+          and the four toolchains on <code>PATH</code> (Blood under <code>~/.blood/bin</code>):
+        </p>
+        <div class="code-block">bun install
+bun run bench:check        # fast cross-language checksum check
+bun run bench              # full capture (≈10 minutes on this M4)
+bun run dashboard:build    # bake the validated receipt into this site
+bun run dashboard:serve    # Bun.serve static server at localhost:4321</div>
+        <p>
+          The dashboard never runs benchmarks and never writes results from the browser. It only renders the receipt
+          emitted by <code>bun run bench</code> / <code>bun run bench:report</code>.
+        </p>
+      </article>
+
+      <aside class="method-aside" aria-label="Run facts">
+        <div class="aside-block">
+          <h3>This receipt</h3>
+          <dl>
+            <dt>Run ID</dt>
+            <dd class="mono" style="font-size: .7rem">{run.runId}</dd>
+            <dt>Mode</dt>
+            <dd>{run.quick ? "quick capture" : "full capture"}</dd>
+            <dt>Samples</dt>
+            <dd>{run.samplesRequested}</dd>
+            <dt>Workers</dt>
+            <dd>{run.threads.join(" · ")}</dd>
+            <dt>Duration</dt>
+            <dd>{formatDuration(run.durationMs)}</dd>
+            <dt>Bun</dt>
+            <dd>{run.bunVersion ?? "1.5.0"}</dd>
+          </dl>
+          <p><a class="text-link" href={rawHref} download>Download raw JSON receipt</a></p>
+        </div>
+
+        <div class="aside-block">
+          <h3>Files that matter</h3>
+          <dl>
+            <dt>Raw</dt>
+            <dd class="mono" style="font-size: .68rem">results/raw/{run.runId}.json</dd>
+            <dt>Normalized</dt>
+            <dd class="mono" style="font-size: .68rem">results/latest.json</dd>
+            <dt>Harness</dt>
+            <dd class="mono" style="font-size: .68rem">harness/src/cli.ts</dd>
+            <dt>Benchmarks</dt>
+            <dd class="mono" style="font-size: .68rem">benchmarks/&lt;kernel&gt;/&#123;c,cpp,rust,blood&#125;/</dd>
+          </dl>
+        </div>
+
+        <div class="aside-block">
+          <h3>Reading the site</h3>
+          <p>
+            The scoreboard defaults to multi-core, normalised to the fastest language in each panel on a log axis.
+            Toggle to wall time for absolute medians or work rate for throughput. Every chart has an equivalent table.
+          </p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</Layout>

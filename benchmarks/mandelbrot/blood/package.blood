@@ -1,0 +1,6 @@
+Package {
+    name: "mandelbrot_blood"
+    src: "."
+    entry: "bench_mandelbrot.main"
+    deps: []
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "matmul_blood"
+    src: "."
+    entry: "bench_matmul.main"
+    deps: []
+}

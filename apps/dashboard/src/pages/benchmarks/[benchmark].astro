@@ -1,0 +1,372 @@
+---
+import type { BenchmarkId, LanguageId } from "@bench/core";
+import Layout from "../../layouts/Layout.astro";
+import BarChart from "../../components/BarChart.astro";
+import ScalingChart from "../../components/ScalingChart.astro";
+import StripPlot from "../../components/StripPlot.astro";
+import ResultsTable from "../../components/ResultsTable.astro";
+import {
+  BENCHMARK_INFO,
+  LANGUAGE_INFO,
+  LANGUAGE_ORDER,
+  benchmarks,
+  cellFor,
+  formatBenchmarkSize,
+  formatBytes,
+  formatMs,
+  formatRatio,
+  modeFastest,
+  multiThreads,
+  run,
+  scalingSeries,
+} from "../../lib/data.ts";
+
+export function getStaticPaths() {
+  return benchmarks.map((benchmark) => ({
+    params: { benchmark },
+    props: { benchmark },
+  }));
+}
+
+const { benchmark } = Astro.props as { benchmark: BenchmarkId };
+const info = BENCHMARK_INFO[benchmark];
+const currentIndex = benchmarks.indexOf(benchmark);
+const prev = benchmarks[(currentIndex - 1 + benchmarks.length) % benchmarks.length];
+const next = benchmarks[(currentIndex + 1) % benchmarks.length];
+
+const benchCells = run.cells.filter((c) => c.benchmark === benchmark);
+const size = benchCells[0]?.size ?? 0;
+const validCells = benchCells.filter((c) => c.status === "ok");
+const failedCells = benchCells.filter((c) => c.status === "failed");
+const checksums = [...new Set(validCells.map((c) => c.checksum).filter(Boolean))];
+const parityOk = checksums.length === 1 && failedCells.length === 0;
+const fastestSingle = modeFastest(benchmark, "single");
+const fastestMulti = modeFastest(benchmark, "multi");
+
+const peaks = LANGUAGE_ORDER.map((language) => {
+  const points = scalingSeries(benchmark, language);
+  return { language, point: points[points.length - 1], points };
+}).filter((p) => p.point !== undefined) as {
+  language: LanguageId;
+  point: NonNullable<ReturnType<typeof scalingSeries>[number]>;
+  points: ReturnType<typeof scalingSeries>;
+}[];
+const topScaling = [...peaks].sort((a, b) => b.point.speedup - a.point.speedup)[0];
+
+const buildRows = LANGUAGE_ORDER.map((language) => ({
+  language,
+  build: run.builds.find((b) => b.benchmark === benchmark && b.language === language),
+}));
+const checksum = checksums[0] ?? validCells[0]?.checksum ?? "—";
+const cSingle = cellFor(benchmark, "c", 1);
+const cSingleSummary = cSingle?.status === "ok" ? cSingle.summary : undefined;
+const mathKernelNote =
+  benchmark === "merge-sort"
+    ? "The merge fan-in is sequential, so the curve is expected to bend earlier than the embarrassingly parallel kernels."
+    : benchmark === "nbody"
+      ? "Each independent solar system is one unit of work; there is no synchronisation inside the integration loop."
+      : benchmark === "prime-factor"
+        ? "Numbers are independent, so load balance is set almost entirely by how hard individual factorizations are."
+        : "The parallel section is the hot kernel itself; thread creation and joins are included in the timed region.";
+---
+
+<Layout title={info.name} description={`${info.name}: ${info.tagline}. C, C++, Rust and Blood on ${run.host.cpu}.`} section="benchmarks">
+  <div class="wrap">
+    <div class="page-top">
+      <a class="breadcrumb" href="/#scoreboard">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true">
+          <path d="M13 8H3M7 4 3 8l4 4" />
+        </svg>
+        Back to the scoreboard
+      </a>
+    </div>
+
+    {
+      failedCells.length > 0 && (
+        <div class="quick-banner" role="status" style="margin-top: 18px">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M8 1.8 14.2 13H1.8L8 1.8Z" />
+            <path d="M8 6v3.3M8 11.2v.2" />
+          </svg>
+          <p>
+            <strong>{failedCells.length} cell{failedCells.length === 1 ? "" : "s"} failed</strong> for this benchmark and
+            are excluded from the comparison. The table at the bottom of this page records the failure.
+          </p>
+        </div>
+      )
+    }
+
+    <header class="page-head">
+      <div class="page-head-copy">
+        <h1>{info.name}</h1>
+        <p class="page-lede">{info.description}</p>
+        <p class="page-sub">
+          {formatBenchmarkSize(benchmark, size)} · benchmark id <code>{benchmark}</code>
+          {cSingleSummary ? ` · C one-worker baseline ${formatMs(cSingleSummary.medianNs)}` : ""}
+        </p>
+      </div>
+      <dl class="fact-list">
+        <div class="fact-row">
+          <dt>Fastest · 1 worker</dt>
+          <dd>
+            {
+              fastestSingle ? (
+                <span class:list={["lang-inline", `lang-${fastestSingle.language}`]}>
+                  <span class="lang-square" aria-hidden="true" />
+                  {LANGUAGE_INFO[fastestSingle.language].name} · {formatMs(fastestSingle.ns)}
+                </span>
+              ) : (
+                "no result"
+              )
+            }
+          </dd>
+        </div>
+        <div class="fact-row">
+          <dt>Fastest · {multiThreads} workers</dt>
+          <dd>
+            {
+              fastestMulti ? (
+                <span class:list={["lang-inline", `lang-${fastestMulti.language}`]}>
+                  <span class="lang-square" aria-hidden="true" />
+                  {LANGUAGE_INFO[fastestMulti.language].name} · {formatMs(fastestMulti.ns)}
+                </span>
+              ) : (
+                "no result"
+              )
+            }
+          </dd>
+        </div>
+        <div class="fact-row">
+          <dt>Largest scaling gain</dt>
+          <dd>
+            {
+              topScaling ? (
+                <>
+                  {LANGUAGE_INFO[topScaling.language].name} · {formatRatio(topScaling.point.speedup)}
+                  <small>{formatMs(topScaling.points[0].ns)} → {formatMs(topScaling.point.ns)}</small>
+                </>
+              ) : (
+                "no scaling data"
+              )
+            }
+          </dd>
+        </div>
+        <div class="fact-row">
+          <dt>Checksum gate</dt>
+          <dd>
+            <span class={parityOk ? "parity-ok" : "parity-fail"}>{parityOk ? "passed" : "review"}</span>
+            <small class="mono">{checksum}</small>
+          </dd>
+        </div>
+      </dl>
+    </header>
+
+    <section aria-label="Benchmark specification">
+      <dl class="spec-grid">
+        <div class="spec-item">
+          <dt>Workload</dt>
+          <dd>{info.workload}</dd>
+        </div>
+        <div class="spec-item">
+          <dt>Algorithm</dt>
+          <dd>{info.algorithm}</dd>
+        </div>
+        <div class="spec-item">
+          <dt>Parallel split</dt>
+          <dd>{info.parallelStrategy}</dd>
+        </div>
+        <div class="spec-item">
+          <dt>Correctness</dt>
+          <dd>{info.correctness}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="section-block" aria-labelledby="time-title">
+      <div class="section-head">
+        <h2 id="time-title">Time by language</h2>
+        <p>
+          Median wall time on a linear axis; whiskers are 95% bootstrap intervals from {run.samplesRequested} CLI
+          sample{run.samplesRequested === 1 ? "" : "s"} per cell. Shorter bars are better.
+        </p>
+      </div>
+      <div class="mode-columns" style="margin-top: 24px">
+        <div class="mode-panel">
+          <div class="mode-panel-head">
+            <h3>1 worker</h3>
+            <span>serial path{fastestSingle ? ` · fastest ${LANGUAGE_INFO[fastestSingle.language].name}` : ""}</span>
+          </div>
+          <BarChart benchmark={benchmark} threads={1} metric="time" wide />
+        </div>
+        <div class="mode-panel">
+          <div class="mode-panel-head">
+            <h3>{multiThreads} workers</h3>
+            <span>parallel path{fastestMulti ? ` · fastest ${LANGUAGE_INFO[fastestMulti.language].name}` : ""}</span>
+          </div>
+          <BarChart benchmark={benchmark} threads={multiThreads} metric="time" wide />
+        </div>
+      </div>
+    </section>
+
+    <section class="section-block" id="scaling" aria-labelledby="scaling-title">
+      <div class="section-head">
+        <h2 id="scaling-title">Thread scaling</h2>
+        <p>
+          Each language is normalised to its own one-worker median. The dashed diagonal is linear ideal; points above
+          another language’s curve mean more speedup, not necessarily a faster absolute time.
+        </p>
+      </div>
+      <div class="scaling-layout" style="margin-top: 24px">
+        <div class="scaling-figure">
+          <ScalingChart benchmark={benchmark} />
+          <p class="chart-note">
+            {mathKernelNote} Thread creation and joins happen inside the timed region. Worker counts: {run.threads.join(", ")}.
+          </p>
+        </div>
+        <aside class="scaling-side">
+          <h3>At a glance</h3>
+          <p>
+            Speedup is one-worker time divided by {multiThreads}-worker time. Efficiency is that speedup divided by{" "}
+            {multiThreads}; 100% would be perfect linear scaling.
+          </p>
+          <table class="scaling-table">
+            <thead>
+              <tr>
+                <th scope="col">Language</th>
+                <th scope="col">Peak</th>
+                <th scope="col">At {multiThreads}</th>
+                <th scope="col">Eff.</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                peaks.map(({ language, point }) => (
+                  <tr>
+                    <td>
+                      <span class:list={["lang-inline", `lang-${language}`]}>
+                        <span class="lang-square" aria-hidden="true" />
+                        {LANGUAGE_INFO[language].name}
+                      </span>
+                    </td>
+                    <td>{formatRatio(Math.max(...scalingSeries(benchmark, language).map((p) => p.speedup)))}</td>
+                    <td>{formatRatio(point.speedup)}</td>
+                    <td>{(point.efficiency * 100).toFixed(0)}%</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+          <p>
+            The “At {multiThreads}” column compares every language at the headline worker count; “Peak” is the best
+            speedup across the whole sweep.
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section-block" aria-labelledby="samples-title">
+      <div class="section-head">
+        <h2 id="samples-title">Sample by sample</h2>
+        <p>
+          Every timed invocation plotted on a shared scale per worker count. Dots are individual samples; the black
+          tick is the median. Clusters matter more than outliers.
+        </p>
+      </div>
+      <div class="samples-grid" style="margin-top: 24px">
+        <div class="sample-panel">
+          <h3>1 worker · raw samples</h3>
+          <StripPlot benchmark={benchmark} threads={1} />
+        </div>
+        {
+          multiThreads !== 1 && (
+            <div class="sample-panel">
+              <h3>{multiThreads} workers · raw samples</h3>
+              <StripPlot benchmark={benchmark} threads={multiThreads} />
+            </div>
+          )
+        }
+      </div>
+    </section>
+
+    <section class="section-block" aria-labelledby="rows-title">
+      <div class="section-head">
+        <h2 id="rows-title">Every measured cell</h2>
+        <p>
+          All worker counts for this kernel. “Single → multi” uses one-worker median divided by the current row’s median,
+          so it repeats on every row beyond one worker.
+        </p>
+      </div>
+      <div style="margin-top: 24px">
+        <ResultsTable benchmark={benchmark} showBenchmark={false} />
+      </div>
+    </section>
+
+    <section class="section-block" aria-labelledby="build-title">
+      <div class="section-head">
+        <h2 id="build-title">Build & checksum</h2>
+        <p>
+          Exact commands are recorded in the receipt. C and C++ share Apple Clang 17 here; Rust is built directly by
+          rustc; Blood is built with LLVM ThinLTO through its own toolchain.
+        </p>
+      </div>
+      <div class="table-scroll" style="margin-top: 24px">
+        <table class="data-table build-table" style="min-width: 760px">
+          <thead>
+            <tr>
+              <th scope="col">Language</th>
+              <th scope="col">Toolchain</th>
+              <th scope="col" class="num">Compile</th>
+              <th scope="col" class="num">Binary</th>
+              <th scope="col">Build command</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              buildRows.map(({ language, build }) => (
+                <tr>
+                  <td>
+                    <span class:list={["cell-lang", `lang-${language}`]}>
+                      <span class="lang-square" aria-hidden="true" />
+                      {LANGUAGE_INFO[language].name}
+                    </span>
+                  </td>
+                  <td style="font-size: .8rem">
+                    {run.toolchains[language]?.version ?? "not recorded"}
+                  </td>
+                  <td class="num">{build?.compileMs !== undefined ? formatMs(build.compileMs * 1_000_000) : "—"}</td>
+                  <td class="num">{build?.status === "ok" ? formatBytes(build.binaryBytes) : "failed"}</td>
+                  <td>
+                    {build?.status === "ok" ? (
+                      <details>
+                        <summary>view command</summary>
+                        <code>{build.command.join(" ")}</code>
+                      </details>
+                    ) : (
+                      <span class="muted" style="font-size: .76rem">{build?.error ?? "not part of this run"}</span>
+                    )}
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="chart-note">
+        Checksum <code>{checksum}</code> passed across {validCells.length} successful cell{validCells.length === 1 ? "" : "s"}.
+        The checksum is a 64-bit hash over the full benchmark output; integer and floating-point kernels must agree
+        bit-for-bit in every language and at every worker count.
+      </p>
+    </section>
+
+    <nav class="pager" aria-label="Benchmark pages">
+      <a href={`/benchmarks/${prev}/`}>
+        <span>Previous kernel</span>
+        <strong>← {BENCHMARK_INFO[prev].name}</strong>
+      </a>
+      <a href={`/benchmarks/${next}/`}>
+        <span>Next kernel</span>
+        <strong>{BENCHMARK_INFO[next].name} →</strong>
+      </a>
+    </nav>
+  </div>
+</Layout>

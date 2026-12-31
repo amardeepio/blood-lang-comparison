@@ -1,0 +1,24 @@
+{
+  "name": "@bench/dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bunx --bun astro dev",
+    "build": "bunx --bun astro build",
+    "preview": "bunx --bun astro preview",
+    "check": "bunx --bun astro check && tsc --noEmit",
+    "serve": "bun run server.ts"
+  },
+  "dependencies": {
+    "@bench/core": "workspace:*",
+    "@fontsource-variable/archivo": "^5.2.8",
+    "@fontsource-variable/jetbrains-mono": "^5.2.8",
+    "astro": "7.5.5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/bun": "^1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

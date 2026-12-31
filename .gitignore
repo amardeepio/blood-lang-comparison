@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Local build outputs
+build/
+apps/dashboard/dist/
+apps/dashboard/.astro/
+.cache/
+*.log
+*.tsbuildinfo
+
+# Local environment
+.env
+.env.*
+.DS_Store
+
+# Review and tooling artifacts
+.playwright-mcp/

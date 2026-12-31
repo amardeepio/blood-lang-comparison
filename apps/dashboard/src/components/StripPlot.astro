@@ -1,0 +1,77 @@
+---
+import type { BenchmarkId } from "@bench/core";
+import { LANGUAGE_INFO, LANGUAGE_ORDER } from "@bench/core";
+import { cellFor, formatMs, niceCeil } from "../lib/data.ts";
+
+interface Props {
+  benchmark: BenchmarkId;
+  threads: number;
+}
+
+const { benchmark, threads } = Astro.props;
+
+const series = LANGUAGE_ORDER.map((language) => ({
+  language,
+  info: LANGUAGE_INFO[language],
+  cell: cellFor(benchmark, language, threads),
+})).filter((s) => s.cell);
+const sampleCount = series.reduce((n, s) => n + (s.cell?.samplesNs.length ?? 0), 0);
+const allSamples = series.flatMap((s) => s.cell?.samplesNs ?? []);
+const domain = niceCeil(Math.max(1, ...allSamples));
+const pos = (ns: number) => Math.max(0, Math.min(100, (ns / domain) * 100));
+const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ label: formatMs(domain * f), left: f * 100 }));
+
+const caption =
+  sampleCount > 1
+    ? `${sampleCount} individual timed samples across ${series.length} languages. Each dot is one CLI invocation; the black tick is the median.`
+    : "Single-sample capture (quick mode): dots are the one measured sample per language.";
+---
+
+<div class="strip-chart" role="img" aria-label={`${benchmark}, ${threads} worker${threads === 1 ? "" : "s"}, raw sample strip plot`}>
+  {
+    series.map((s) => {
+      const cell = s.cell!;
+      const summary = cell.summary;
+      if (cell.status !== "ok" || !summary) {
+        return (
+          <div class="strip-row">
+            <span class:list={["strip-lang", `lang-${s.language}`]}>
+              <span class="lang-square" aria-hidden="true" />
+              {s.info.name}
+            </span>
+            <span class="muted" style="font-size: .76rem; font-family: var(--mono)">failed</span>
+          </div>
+        );
+      }
+      return (
+        <div class="strip-row">
+          <span class:list={["strip-lang", `lang-${s.language}`]}>
+            <span class="lang-square" aria-hidden="true" />
+            {s.info.name}
+          </span>
+          <span class="strip-track">
+            {cell.samplesNs.map((ns) => (
+              <span class:list={["strip-dot", `lang-${s.language}`]} style={`--dot-left:${pos(ns).toFixed(2)}%`} title={formatMs(ns)} />
+            ))}
+            <span class="strip-median" style={`--median-left:${pos(summary.medianNs).toFixed(2)}%`} />
+          </span>
+        </div>
+      );
+    })
+  }
+  <div class="strip-axis" aria-hidden="true">
+    <div class="strip-axis-track">
+      {
+        ticks.map((tick, i) => (
+          <span
+            class:list={["axis-tick", { "axis-tick--first": i === 0, "axis-tick--last": i === ticks.length - 1 }]}
+            style={`--tick-left:${tick.left}%`}
+          >
+            {tick.label}
+          </span>
+        ))
+      }
+    </div>
+  </div>
+</div>
+<p class="strip-note">{caption}</p>

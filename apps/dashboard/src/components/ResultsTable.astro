@@ -1,0 +1,219 @@
+---
+import type { BenchmarkId, LanguageId } from "@bench/core";
+import {
+  BENCHMARK_INFO,
+  BENCHMARK_ORDER,
+  LANGUAGE_INFO,
+  LANGUAGE_ORDER,
+  formatBenchmarkSize,
+} from "@bench/core";
+import {
+  cellFor,
+  cellVerdict,
+  formatBytes,
+  formatMs,
+  formatMsRange,
+  formatRatio,
+  multiSpeedup,
+  run,
+  verdictLabel,
+} from "../lib/data.ts";
+
+interface Props {
+  benchmark?: BenchmarkId;
+  headlineOnly?: boolean;
+  filterable?: boolean;
+  showBenchmark?: boolean;
+}
+
+const {
+  benchmark,
+  headlineOnly = false,
+  filterable = false,
+  showBenchmark = benchmark === undefined,
+} = Astro.props;
+
+const benchList = benchmark ? [benchmark] : [...BENCHMARK_ORDER];
+const allThreads = [...run.threads].sort((a, b) => a - b);
+const threadsList = headlineOnly
+  ? allThreads.filter((t) => t === 1 || t === run.maxThreads)
+  : allThreads;
+
+interface Row {
+  benchmark: BenchmarkId;
+  threads: number;
+  language: LanguageId;
+  groupStart: boolean;
+  cell: ReturnType<typeof cellFor>;
+}
+
+const rows: Row[] = [];
+for (const b of benchList) {
+  let first = true;
+  for (const t of threadsList) {
+    for (const l of LANGUAGE_ORDER) {
+      const cell = cellFor(b, l, t);
+      if (!cell) continue;
+      rows.push({ benchmark: b, threads: t, language: l, groupStart: first && rows.length > 0, cell });
+      first = false;
+    }
+  }
+}
+
+const languageCounts: Record<string, number> = { all: rows.length };
+for (const row of rows) languageCounts[row.language] = (languageCounts[row.language] ?? 0) + 1;
+
+const caption = benchmark
+  ? `All measured worker counts for ${BENCHMARK_INFO[benchmark].name.toLowerCase()} · ${run.samplesRequested} samples per cell${run.quick ? " · quick capture" : ""}`
+  : `Headline cells: 1 worker and ${run.maxThreads} workers · ${run.samplesRequested} samples per cell${run.quick ? " · quick capture" : ""}`;
+
+const CheckIcon = `
+<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M2.5 8.5 6.2 12l7.3-8"/></svg>
+`;
+---
+
+{
+  filterable && (
+    <div class="table-tools" role="group" aria-label="Filter table by language">
+      <span class="control-label">Show</span>
+      <div class="segmented segmented--filter">
+        <button type="button" class="seg-btn" data-lang-filter="all" aria-pressed="true">
+          All <span class="mono">({languageCounts.all})</span>
+        </button>
+        {LANGUAGE_ORDER.map((language) => (
+          <button
+            type="button"
+            class="seg-btn"
+            data-lang-filter={language}
+            aria-pressed="false"
+          >
+            {LANGUAGE_INFO[language].name} <span class="mono">({languageCounts[language] ?? 0})</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+<div class="table-scroll">
+  <table class="data-table" data-results-table>
+    <caption>{caption}</caption>
+    <thead>
+      <tr>
+        {showBenchmark && <th scope="col">Benchmark</th>}
+        <th scope="col" class="num">Workers</th>
+        <th scope="col">Language</th>
+        <th scope="col" class="num">Median</th>
+        <th scope="col">95% CI</th>
+        <th scope="col" class="num">vs C</th>
+        <th scope="col">Verdict</th>
+        <th scope="col" class="num">Single → multi</th>
+        <th scope="col" class="num">Peak RSS</th>
+        <th scope="col">Check</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        rows.map(({ benchmark: b, threads, language, groupStart, cell }) => {
+          const info = BENCHMARK_INFO[b];
+          const lang = LANGUAGE_INFO[language];
+          if (!cell || cell.status !== "ok" || !cell.summary) {
+            return (
+              <tr data-lang={language} class:list={{ "group-start": groupStart }}>
+                {showBenchmark && (
+                  <td class="cell-bench">
+                    {info.name}
+                    <small>{formatBenchmarkSize(b, cell?.size ?? 0)}</small>
+                  </td>
+                )}
+                <td class="num">{threads}</td>
+                <td>
+                  <span class:list={["cell-lang", `lang-${language}`]}>
+                    <span class="lang-square" aria-hidden="true" />
+                    {lang.name}
+                  </span>
+                </td>
+                <td class="num" style="color: var(--bad)">failed</td>
+                <td colspan="5">
+                  <span class="verdict verdict--failed">failed</span>{" "}
+                  <span class="muted" style="font-size: 0.74rem">{cell?.error ?? "No result recorded."}</span>
+                </td>
+              </tr>
+            );
+          }
+          const s = cell.summary;
+          const verdict = cellVerdict(cell);
+          const scaling = threads > 1 ? multiSpeedup(b, language) : undefined;
+          const ci = cell.speedupCiVsC;
+          const efficiency =
+            scaling !== undefined && threads > 0 ? (scaling / threads) * 100 : undefined;
+          return (
+            <tr data-lang={language} class:list={{ "group-start": groupStart }}>
+              {showBenchmark && (
+                <td class="cell-bench">
+                  {info.name}
+                  <small>{formatBenchmarkSize(b, cell.size)}</small>
+                </td>
+              )}
+              <td class="num">{threads}</td>
+              <td>
+                <span class:list={["cell-lang", `lang-${language}`]}>
+                  <span class="lang-square" aria-hidden="true" />
+                  {lang.name}
+                </span>
+              </td>
+              <td class="num">{formatMs(s.medianNs)}</td>
+              <td>
+                <span class="mono" style="font-size: 0.7rem; color: var(--ink-3)">
+                  {formatMsRange(s.ciLowNs, s.ciHighNs)}
+                </span>
+              </td>
+              <td class="num">
+                {language === "c" ? (
+                  <span style="color: var(--ink-3)">baseline</span>
+                ) : cell.speedupVsC !== undefined ? (
+                  <>
+                    {formatRatio(cell.speedupVsC)}
+                    {ci && (
+                      <span class="ci">
+                        {formatRatio(ci[0])} – {formatRatio(ci[1])}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  "—"
+                )}
+              </td>
+              <td>
+                <span class:list={["verdict", `verdict--${verdict}`]}>{verdictLabel(verdict)}</span>
+              </td>
+              <td class="num">
+                {scaling !== undefined ? (
+                  <>
+                    {formatRatio(scaling)}
+                    {efficiency !== undefined && <span class="ci">{efficiency.toFixed(0)}% efficiency</span>}
+                  </>
+                ) : (
+                  <span style="color: var(--ink-4)">—</span>
+                )}
+              </td>
+              <td class="num">{formatBytes(cell.rssBytes)}</td>
+              <td>
+                {cell.parity === "pass" ? (
+                  <span class="parity-ok" title={`Checksum ${cell.checksum}`}>
+                    <Fragment set:html={CheckIcon} />
+                    pass
+                  </span>
+                ) : (
+                  <span class="parity-fail" title={cell.checksum ?? "No checksum"}>
+                    {cell.parity}
+                  </span>
+                )}
+              </td>
+            </tr>
+          );
+        })
+      }
+    </tbody>
+  </table>
+</div>

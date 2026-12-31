@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="20" role="img" aria-label="Blood: 0.0.28">
+  <title>Blood: 0.0.28</title>
+  <g shape-rendering="crispEdges">
+    <rect width="56" height="20" fill="#0e1923"/>
+    <rect x="56" width="52" height="20" fill="#a81034"/>
+  </g>
+  <g fill="#ffffff">
+    <path d="M 494.75 307.37 A 20.0 20.0 0 0 1 529.25 307.37 L 648.24 509.99 A 158.0 158.0 0 1 1 375.76 509.99 Z" transform="translate(10.2 8.2) scale(0.026) translate(-512 -494)" fill="#ffffff"/>
+    <g font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110">
+      <text x="265" y="140" textLength="250" transform="scale(.1)">Blood</text>
+      <text x="845" y="140" textLength="380" transform="scale(.1)">0.0.28</text>
+    </g>
+  </g>
+</svg>

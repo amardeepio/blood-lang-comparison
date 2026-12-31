@@ -1,0 +1,26 @@
+{
+  "name": "programming-comparison",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "bun@1.5.0",
+  "workspaces": [
+    "packages/*",
+    "harness",
+    "apps/*"
+  ],
+  "scripts": {
+    "bench": "bun run harness/src/cli.ts run",
+    "bench:quick": "bun run harness/src/cli.ts run --quick",
+    "bench:build": "bun run harness/src/cli.ts build",
+    "bench:check": "bun run harness/src/cli.ts check",
+    "bench:report": "bun run harness/src/cli.ts report",
+    "bench:charts": "bun run harness/src/cli.ts charts",
+    "bench:list": "bun run harness/src/cli.ts list",
+    "test:harness": "bun test harness",
+    "dashboard:dev": "bun run --cwd apps/dashboard dev",
+    "dashboard:build": "bun run --cwd apps/dashboard build",
+    "dashboard:serve": "bun run --cwd apps/dashboard serve",
+    "dashboard:check": "bun run --cwd apps/dashboard check",
+    "typecheck": "bun run --cwd harness typecheck && bun run --cwd apps/dashboard check"
+  }
+}

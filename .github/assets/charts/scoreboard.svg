@@ -1,0 +1,240 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640" role="img" aria-label="Multi-core benchmark scoreboard">
+<title>Multi-core scoreboard — Apple M4</title>
+<desc>Median wall time relative to the fastest language per kernel at 10 workers, log scale, with 95% bootstrap intervals. QUICK CAPTURE · 10 WORKERS · 3 SAMPLES.</desc>
+<defs>
+    <pattern id="grid-s" width="22" height="22" patternUnits="userSpaceOnUse">
+      <path d="M22 0H0V22" fill="none" stroke="#0e1923" stroke-opacity=".035"/>
+    </pattern>
+    <pattern id="grid-l" width="110" height="110" patternUnits="userSpaceOnUse">
+      <path d="M110 0H0V110" fill="none" stroke="#0e1923" stroke-opacity=".055"/>
+    </pattern>
+  </defs>
+<rect width="1000" height="640" fill="#edf2f6"/>
+  <rect width="1000" height="640" fill="url(#grid-s)"/>
+  <rect width="1000" height="640" fill="url(#grid-l)"/>
+  <rect width="1000" height="4" fill="#0b6157"/>
+<text x="28" y="30" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="21" font-weight="800" letter-spacing="-0.5" fill="#0e1923">Multi-core scoreboard</text>
+<text x="28" y="48" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" fill="#526476">Median wall time relative to the fastest language per kernel · log scale · lower is better</text>
+<text x="972" y="30" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing=".6" fill="#815000">QUICK CAPTURE · 10 WORKERS · 3 SAMPLES</text>
+<text x="972" y="48" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526476">Apple M4 · 10 logical cores · 31 Dec 2026 · 05:30 UTC</text>
+<g>
+<rect x="28" y="66" width="464" height="176" fill="#fbfcfd" stroke="#c6d2dc"/>
+<text x="44" y="90" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="760" letter-spacing="-0.2" fill="#0e1923">Matrix multiply</text>
+<text x="476" y="90" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526476">fastest <tspan fill="#b84312" font-weight="700">Rust</tspan> · 2.0 ms</text>
+<path d="M44 100H476" stroke="#c6d2dc" stroke-width="1"/>
+<line x1="100.0" x2="100.0" y1="104" y2="206" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="189.7" x2="189.7" y1="104" y2="206" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="308.3" x2="308.3" y1="104" y2="206" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="398.0" x2="398.0" y1="104" y2="206" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="100" x2="398" y1="206" y2="206" stroke="#c6d2dc" stroke-width="1"/>
+<text x="100.0" y="220" text-anchor="start" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">1×</text>
+<text x="189.7" y="220" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">2×</text>
+<text x="308.3" y="220" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">5×</text>
+<text x="398.0" y="220" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">10×</text>
+<rect x="44" y="112" width="8" height="8" fill="#1a56c4"/>
+<text x="57" y="120" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C</text>
+<rect x="100" y="109.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="100" y="109.5" width="78.5" height="13" fill="#1a56c4"/>
+<line x1="170.1" x2="198.4" y1="116" y2="116" stroke="#0e1923" stroke-width="1"/>
+<line x1="170.1" x2="170.1" y1="112.5" y2="119.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="198.4" x2="198.4" y1="112.5" y2="119.5" stroke="#0e1923" stroke-width="1"/>
+<text x="408" y="120" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.83×</text>
+<rect x="44" y="138" width="8" height="8" fill="#5b2fbf"/>
+<text x="57" y="146" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C++</text>
+<rect x="100" y="135.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="100" y="135.5" width="76.8" height="13" fill="#5b2fbf"/>
+<line x1="170.0" x2="183.7" y1="142" y2="142" stroke="#0e1923" stroke-width="1"/>
+<line x1="170.0" x2="170.0" y1="138.5" y2="145.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="183.7" x2="183.7" y1="138.5" y2="145.5" stroke="#0e1923" stroke-width="1"/>
+<text x="408" y="146" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.81×</text>
+<rect x="44" y="164" width="8" height="8" fill="#b84312"/>
+<text x="57" y="172" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Rust</text>
+<rect x="100" y="161.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="100" y="161.5" width="2.0" height="13" fill="#b84312"/>
+<line x1="100.0" x2="336.3" y1="168" y2="168" stroke="#0e1923" stroke-width="1"/>
+<line x1="100.0" x2="100.0" y1="164.5" y2="171.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="336.3" x2="336.3" y1="164.5" y2="171.5" stroke="#0e1923" stroke-width="1"/>
+<text x="408" y="172" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="800" fill="#0e1923">1.00×</text>
+<rect x="44" y="190" width="8" height="8" fill="#a81034"/>
+<text x="57" y="198" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Blood</text>
+<rect x="100" y="187.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="100" y="187.5" width="195.2" height="13" fill="#a81034"/>
+<line x1="282.1" x2="300.9" y1="194" y2="194" stroke="#0e1923" stroke-width="1"/>
+<line x1="282.1" x2="282.1" y1="190.5" y2="197.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="300.9" x2="300.9" y1="190.5" y2="197.5" stroke="#0e1923" stroke-width="1"/>
+<text x="408" y="198" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">4.52×</text>
+</g>
+<g>
+<rect x="508" y="66" width="464" height="176" fill="#fbfcfd" stroke="#c6d2dc"/>
+<text x="524" y="90" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="760" letter-spacing="-0.2" fill="#0e1923">Mandelbrot</text>
+<text x="956" y="90" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526476">fastest <tspan fill="#a81034" font-weight="700">Blood</tspan> · 14.3 ms</text>
+<path d="M524 100H956" stroke="#c6d2dc" stroke-width="1"/>
+<line x1="580.0" x2="580.0" y1="104" y2="206" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="768.0" x2="768.0" y1="104" y2="206" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="580" x2="878" y1="206" y2="206" stroke="#c6d2dc" stroke-width="1"/>
+<text x="580.0" y="220" text-anchor="start" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">1×</text>
+<text x="768.0" y="220" text-anchor="middle" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">2×</text>
+<rect x="524" y="112" width="8" height="8" fill="#1a56c4"/>
+<text x="537" y="120" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C</text>
+<rect x="580" y="109.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="580" y="109.5" width="183.4" height="13" fill="#1a56c4"/>
+<line x1="761.4" x2="771.2" y1="116" y2="116" stroke="#0e1923" stroke-width="1"/>
+<line x1="761.4" x2="761.4" y1="112.5" y2="119.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="771.2" x2="771.2" y1="112.5" y2="119.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="120" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.97×</text>
+<rect x="524" y="138" width="8" height="8" fill="#5b2fbf"/>
+<text x="537" y="146" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C++</text>
+<rect x="580" y="135.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="580" y="135.5" width="180.2" height="13" fill="#5b2fbf"/>
+<line x1="755.9" x2="776.7" y1="142" y2="142" stroke="#0e1923" stroke-width="1"/>
+<line x1="755.9" x2="755.9" y1="138.5" y2="145.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="776.7" x2="776.7" y1="138.5" y2="145.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="146" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.94×</text>
+<rect x="524" y="164" width="8" height="8" fill="#b84312"/>
+<text x="537" y="172" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Rust</text>
+<rect x="580" y="161.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="580" y="161.5" width="184.8" height="13" fill="#b84312"/>
+<line x1="754.8" x2="769.5" y1="168" y2="168" stroke="#0e1923" stroke-width="1"/>
+<line x1="754.8" x2="754.8" y1="164.5" y2="171.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="769.5" x2="769.5" y1="164.5" y2="171.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="172" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.98×</text>
+<rect x="524" y="190" width="8" height="8" fill="#a81034"/>
+<text x="537" y="198" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Blood</text>
+<rect x="580" y="187.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="580" y="187.5" width="2.0" height="13" fill="#a81034"/>
+<line x1="580.0" x2="648.2" y1="194" y2="194" stroke="#0e1923" stroke-width="1"/>
+<line x1="580.0" x2="580.0" y1="190.5" y2="197.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="648.2" x2="648.2" y1="190.5" y2="197.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="198" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="800" fill="#0e1923">1.00×</text>
+</g>
+<g>
+<rect x="28" y="256" width="464" height="176" fill="#fbfcfd" stroke="#c6d2dc"/>
+<text x="44" y="280" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="760" letter-spacing="-0.2" fill="#0e1923">Prime factorization</text>
+<text x="476" y="280" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526476">fastest <tspan fill="#a81034" font-weight="700">Blood</tspan> · 4.7 ms</text>
+<path d="M44 290H476" stroke="#c6d2dc" stroke-width="1"/>
+<line x1="100.0" x2="100.0" y1="294" y2="396" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="398.0" x2="398.0" y1="294" y2="396" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="100" x2="398" y1="396" y2="396" stroke="#c6d2dc" stroke-width="1"/>
+<text x="100.0" y="410" text-anchor="start" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">1×</text>
+<text x="398.0" y="410" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">2×</text>
+<rect x="44" y="302" width="8" height="8" fill="#1a56c4"/>
+<text x="57" y="310" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C</text>
+<rect x="100" y="299.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="100" y="299.5" width="93.6" height="13" fill="#1a56c4"/>
+<line x1="152.4" x2="210.7" y1="306" y2="306" stroke="#0e1923" stroke-width="1"/>
+<line x1="152.4" x2="152.4" y1="302.5" y2="309.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="210.7" x2="210.7" y1="302.5" y2="309.5" stroke="#0e1923" stroke-width="1"/>
+<text x="408" y="310" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.24×</text>
+<rect x="44" y="328" width="8" height="8" fill="#5b2fbf"/>
+<text x="57" y="336" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C++</text>
+<rect x="100" y="325.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="100" y="325.5" width="96.3" height="13" fill="#5b2fbf"/>
+<line x1="188.1" x2="217.3" y1="332" y2="332" stroke="#0e1923" stroke-width="1"/>
+<line x1="188.1" x2="188.1" y1="328.5" y2="335.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="217.3" x2="217.3" y1="328.5" y2="335.5" stroke="#0e1923" stroke-width="1"/>
+<text x="408" y="336" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.25×</text>
+<rect x="44" y="354" width="8" height="8" fill="#b84312"/>
+<text x="57" y="362" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Rust</text>
+<rect x="100" y="351.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="100" y="351.5" width="98.9" height="13" fill="#b84312"/>
+<line x1="178.0" x2="226.5" y1="358" y2="358" stroke="#0e1923" stroke-width="1"/>
+<line x1="178.0" x2="178.0" y1="354.5" y2="361.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="226.5" x2="226.5" y1="354.5" y2="361.5" stroke="#0e1923" stroke-width="1"/>
+<text x="408" y="362" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.26×</text>
+<rect x="44" y="380" width="8" height="8" fill="#a81034"/>
+<text x="57" y="388" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Blood</text>
+<rect x="100" y="377.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="100" y="377.5" width="2.0" height="13" fill="#a81034"/>
+<line x1="100.0" x2="146.2" y1="384" y2="384" stroke="#0e1923" stroke-width="1"/>
+<line x1="100.0" x2="100.0" y1="380.5" y2="387.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="146.2" x2="146.2" y1="380.5" y2="387.5" stroke="#0e1923" stroke-width="1"/>
+<text x="408" y="388" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="800" fill="#0e1923">1.00×</text>
+</g>
+<g>
+<rect x="508" y="256" width="464" height="176" fill="#fbfcfd" stroke="#c6d2dc"/>
+<text x="524" y="280" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="760" letter-spacing="-0.2" fill="#0e1923">N-body ensemble</text>
+<text x="956" y="280" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526476">fastest <tspan fill="#1a56c4" font-weight="700">C</tspan> · 24.0 ms</text>
+<path d="M524 290H956" stroke="#c6d2dc" stroke-width="1"/>
+<line x1="580.0" x2="580.0" y1="294" y2="396" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="878.0" x2="878.0" y1="294" y2="396" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="580" x2="878" y1="396" y2="396" stroke="#c6d2dc" stroke-width="1"/>
+<text x="580.0" y="410" text-anchor="start" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">1×</text>
+<text x="878.0" y="410" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">2×</text>
+<rect x="524" y="302" width="8" height="8" fill="#1a56c4"/>
+<text x="537" y="310" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C</text>
+<rect x="580" y="299.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="580" y="299.5" width="2.0" height="13" fill="#1a56c4"/>
+<line x1="580.0" x2="601.0" y1="306" y2="306" stroke="#0e1923" stroke-width="1"/>
+<line x1="580.0" x2="580.0" y1="302.5" y2="309.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="601.0" x2="601.0" y1="302.5" y2="309.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="310" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="800" fill="#0e1923">1.00×</text>
+<rect x="524" y="328" width="8" height="8" fill="#5b2fbf"/>
+<text x="537" y="336" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C++</text>
+<rect x="580" y="325.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="580" y="325.5" width="2.0" height="13" fill="#5b2fbf"/>
+<line x1="580.0" x2="594.0" y1="332" y2="332" stroke="#0e1923" stroke-width="1"/>
+<line x1="580.0" x2="580.0" y1="328.5" y2="335.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="594.0" x2="594.0" y1="328.5" y2="335.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="336" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.00×</text>
+<rect x="524" y="354" width="8" height="8" fill="#b84312"/>
+<text x="537" y="362" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Rust</text>
+<rect x="580" y="351.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="580" y="351.5" width="43.9" height="13" fill="#b84312"/>
+<line x1="584.8" x2="624.8" y1="358" y2="358" stroke="#0e1923" stroke-width="1"/>
+<line x1="584.8" x2="584.8" y1="354.5" y2="361.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="624.8" x2="624.8" y1="354.5" y2="361.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="362" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.11×</text>
+<rect x="524" y="380" width="8" height="8" fill="#a81034"/>
+<text x="537" y="388" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Blood</text>
+<rect x="580" y="377.5" width="298" height="13" fill="#e9eff4"/>
+<rect x="580" y="377.5" width="30.2" height="13" fill="#a81034"/>
+<line x1="590.3" x2="613.4" y1="384" y2="384" stroke="#0e1923" stroke-width="1"/>
+<line x1="590.3" x2="590.3" y1="380.5" y2="387.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="613.4" x2="613.4" y1="380.5" y2="387.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="388" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.07×</text>
+</g>
+<g>
+<rect x="28" y="446" width="944" height="176" fill="#fbfcfd" stroke="#c6d2dc"/>
+<text x="44" y="470" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="760" letter-spacing="-0.2" fill="#0e1923">Parallel merge sort</text>
+<text x="956" y="470" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" fill="#526476">fastest <tspan fill="#1a56c4" font-weight="700">C</tspan> · 3.0 ms</text>
+<path d="M44 480H956" stroke="#c6d2dc" stroke-width="1"/>
+<line x1="100.0" x2="100.0" y1="484" y2="586" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="878.0" x2="878.0" y1="484" y2="586" stroke="#dbe4eb" stroke-width="1"/>
+<line x1="100" x2="878" y1="586" y2="586" stroke="#c6d2dc" stroke-width="1"/>
+<text x="100.0" y="600" text-anchor="start" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">1×</text>
+<text x="878.0" y="600" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="8.8" fill="#526476">2×</text>
+<rect x="44" y="492" width="8" height="8" fill="#1a56c4"/>
+<text x="57" y="500" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C</text>
+<rect x="100" y="489.5" width="778" height="13" fill="#e9eff4"/>
+<rect x="100" y="489.5" width="2.0" height="13" fill="#1a56c4"/>
+<line x1="100.0" x2="384.4" y1="496" y2="496" stroke="#0e1923" stroke-width="1"/>
+<line x1="100.0" x2="100.0" y1="492.5" y2="499.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="384.4" x2="384.4" y1="492.5" y2="499.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="500" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="800" fill="#0e1923">1.00×</text>
+<rect x="44" y="518" width="8" height="8" fill="#5b2fbf"/>
+<text x="57" y="526" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">C++</text>
+<rect x="100" y="515.5" width="778" height="13" fill="#e9eff4"/>
+<rect x="100" y="515.5" width="64.4" height="13" fill="#5b2fbf"/>
+<line x1="100.0" x2="206.6" y1="522" y2="522" stroke="#0e1923" stroke-width="1"/>
+<line x1="100.0" x2="100.0" y1="518.5" y2="525.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="206.6" x2="206.6" y1="518.5" y2="525.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="526" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.06×</text>
+<rect x="44" y="544" width="8" height="8" fill="#b84312"/>
+<text x="57" y="552" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Rust</text>
+<rect x="100" y="541.5" width="778" height="13" fill="#e9eff4"/>
+<rect x="100" y="541.5" width="401.5" height="13" fill="#b84312"/>
+<line x1="407.8" x2="571.6" y1="548" y2="548" stroke="#0e1923" stroke-width="1"/>
+<line x1="407.8" x2="407.8" y1="544.5" y2="551.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="571.6" x2="571.6" y1="544.5" y2="551.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="552" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.43×</text>
+<rect x="44" y="570" width="8" height="8" fill="#a81034"/>
+<text x="57" y="578" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="650" fill="#0e1923">Blood</text>
+<rect x="100" y="567.5" width="778" height="13" fill="#e9eff4"/>
+<rect x="100" y="567.5" width="326.5" height="13" fill="#a81034"/>
+<line x1="394.8" x2="722.2" y1="574" y2="574" stroke="#0e1923" stroke-width="1"/>
+<line x1="394.8" x2="394.8" y1="570.5" y2="577.5" stroke="#0e1923" stroke-width="1"/>
+<line x1="722.2" x2="722.2" y1="570.5" y2="577.5" stroke="#0e1923" stroke-width="1"/>
+<text x="888" y="578" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#0e1923">1.34×</text>
+</g>
+<text x="28" y="634" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="9" fill="#526476">Bars: median · whiskers: 95% bootstrap CI · values: × slower than fastest · generated from results/latest.json</text>
+</svg>

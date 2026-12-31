@@ -1,0 +1,6 @@
+Package {
+    name: "merge_sort_blood"
+    src: "."
+    entry: "bench_merge_sort.main"
+    deps: []
+}

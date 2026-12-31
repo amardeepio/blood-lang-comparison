@@ -1,0 +1,217 @@
+namespace bench_merge_sort
+
+const FNV_OFFSET: u64 = 14695981039346656037u64
+const FNV_PRIME: u64 = 1099511628211u64
+const KEY_SEED: u64 = 0x123456789abcdef0u64
+
+@overflow(wrap)
+fn mix64(z0: u64) -> u64 {
+    let z = z0 ^ (z0 >> 30u64)
+    z = z * 0xbf58476d1ce4e5b9u64
+    z = (z ^ (z >> 27u64)) * 0x94d049bb133111ebu64
+    z ^ (z >> 31u64)
+}
+
+@overflow(wrap)
+fn key_at(index: u64) -> u64 {
+    mix64(KEY_SEED + index * 0x9e3779b97f4a7c15u64)
+}
+
+fn merge_runs(src: [u64], left: u64, mid: u64, right: u64, mut dst: [u64]) {
+    let i = left
+    let j = mid
+    let k = left
+    while i < mid && j < right {
+        if src[i] <= src[j] {
+            dst[k] = src[i]
+            i += 1u64
+        } else {
+            dst[k] = src[j]
+            j += 1u64
+        }
+        k += 1u64
+    }
+    while i < mid {
+        dst[k] = src[i]
+        i += 1u64
+        k += 1u64
+    }
+    while j < right {
+        dst[k] = src[j]
+        j += 1u64
+        k += 1u64
+    }
+}
+
+fn sort_chunk(input: [u64], start: u64, end: u64) -> Vec<u64> {
+    let len = end - start
+    let a: Vec<u64> = Vec.filled<u64>(len, 0u64)
+    let b: Vec<u64> = Vec.filled<u64>(len, 0u64)
+    for i in 0..len {
+        a[i] = input[start + i]
+    }
+    let src = a
+    let dst = b
+    let width: u64 = 1u64
+    while width < len {
+        let left: u64 = 0u64
+        while left < len {
+            let mid = left + width
+            if mid > len { mid = len }
+            let right = left + 2u64 * width
+            if right > len { right = len }
+            merge_runs(src, left, mid, right, mut dst)
+            left += 2u64 * width
+        }
+        let tmp = src
+        src = dst
+        dst = tmp
+        width *= 2u64
+    }
+    src
+}
+
+fn merge_vecs(a: Vec<u64>, b: Vec<u64>) -> Vec<u64> {
+    let out: Vec<u64> = Vec.with_capacity<u64>(a.len() + b.len())
+    let i: u64 = 0u64
+    let j: u64 = 0u64
+    while i < a.len() && j < b.len() {
+        if a[i] <= b[j] {
+            out.push(a[i])
+            i += 1u64
+        } else {
+            out.push(b[j])
+            j += 1u64
+        }
+    }
+    while i < a.len() {
+        out.push(a[i])
+        i += 1u64
+    }
+    while j < b.len() {
+        out.push(b[j])
+        j += 1u64
+    }
+    out
+}
+
+fn parallel_sort(input: [u64], n: u64, workers: u64, ids: [u64]) -> Vec<u64> needs { std.tasks.Tasks } {
+    let runs = std.tasks.par_map(ids, { id: u64 =>
+        let start = (id * n) / workers
+        let end = ((id + 1u64) * n) / workers
+        sort_chunk(input, start, end)
+    })
+    while runs.len() > 1u64 {
+        let next: Vec<Vec<u64>> = Vec.with_capacity<Vec<u64>>((runs.len() + 1u64) / 2u64)
+        let pending: Option<Vec<u64>> = .None
+        for run in move runs {
+            let prev = pending
+            pending = match prev {
+                .None => .Some(run),
+                .Some(a) => {
+                    next.push(merge_vecs(a, run))
+                    .None
+                },
+            }
+        }
+        pending = match pending {
+            .Some(last) => {
+                next.push(last)
+                .None
+            },
+            .None => .None,
+        }
+        let _ = pending
+        runs = next
+    }
+    let result: Vec<u64> = Vec.with_capacity<u64>(n)
+    if runs.len() == 1u64 {
+        // The single remaining run is the sorted sequence. Move its storage
+        // directly by consuming the outer Vec.
+        for run in move runs {
+            return run
+        }
+    }
+    result
+}
+
+fn run_once(keys: [u64], n: u64, workers: u64, ids: [u64]) -> Vec<u64> needs { std.tasks.Tasks } {
+    if workers <= 1u64 {
+        sort_chunk(keys, 0u64, n)
+    } else {
+        parallel_sort(keys, n, workers, ids)
+    }
+}
+
+@overflow(wrap)
+fn checksum(sorted: [u64], n: u64) -> (u64, bool) {
+    let h: u64 = FNV_OFFSET
+    let ordered: bool = true
+    for i in 0..n {
+        if i > 0u64 {
+            if sorted[i - 1u64] > sorted[i] { ordered = false }
+        }
+        h ^= sorted[i]
+        h *= FNV_PRIME
+    }
+    (h, ordered)
+}
+
+fn arg_u64(i: u64, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.arg(i) {
+        .Some(s) => std.num.parse_u64(s) ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let threads = arg_u64(0u64, 1u64)
+        let n = arg_u64(1u64, 4194304u64)
+        let warmup = arg_u64(2u64, 1u64)
+        let samples = arg_u64(3u64, 1u64)
+        let workers = if threads < n { threads } else { n }
+        let ids: Vec<u64> = Vec.with_capacity<u64>(workers)
+        for i in 0..workers { ids.push(i) }
+        let keys: Vec<u64> = Vec.with_capacity<u64>(n)
+        for i in 0..n { keys.push(key_at(i)) }
+        let w: u64 = 0u64
+        while w < warmup {
+            let _ = run_once(keys, n, workers, ids)
+            w += 1u64
+        }
+        let times: Vec<u64> = Vec.with_capacity<u64>(samples)
+        let sorted: Vec<u64> = Vec.with_capacity<u64>(0u64)
+        let s: u64 = 0u64
+        while s < samples {
+            let t0 = std.perf.now_ns()
+            sorted = run_once(keys, n, workers, ids)
+            let t1 = std.perf.now_ns()
+            times.push(t1 - t0)
+            s += 1u64
+        }
+        let (sum, ordered) = checksum(sorted, n)
+        if !ordered {
+            std.sys.Stdio.eprintln("sort order check failed")
+            return 3u8
+        }
+        let text: str = "{\"checksum\":\""
+        std.text.push_u64(mut text, sum)
+        text.push("\",\"samples_ns\":[")
+        for i in 0..samples {
+            if i > 0u64 { text.push(",") }
+            std.text.push_u64(mut text, times[i])
+        }
+        text.push("],\"threads\":")
+        std.text.push_u64(mut text, threads)
+        text.push(",\"size\":")
+        std.text.push_u64(mut text, n)
+        text.push("}\n")
+        try {
+            std.sys.Stdio.write_out(text)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}

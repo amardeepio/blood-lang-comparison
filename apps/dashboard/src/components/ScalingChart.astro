@@ -1,0 +1,179 @@
+---
+import type { BenchmarkId } from "@bench/core";
+import { LANGUAGE_INFO, LANGUAGE_ORDER } from "@bench/core";
+import { run, scalingSeries } from "../lib/data.ts";
+
+interface Props {
+  benchmark: BenchmarkId;
+  compact?: boolean;
+}
+
+const { benchmark, compact = false } = Astro.props;
+
+const W = 680;
+const H = compact ? 250 : 300;
+const margin = { top: 18, right: 20, bottom: 38, left: 46 };
+const plotW = W - margin.left - margin.right;
+const plotH = H - margin.top - margin.bottom;
+
+const xTicks = [...run.threads].sort((a, b) => a - b);
+const xMax = Math.max(...xTicks);
+const series = LANGUAGE_ORDER.map((language) => ({
+  language,
+  info: LANGUAGE_INFO[language],
+  points: scalingSeries(benchmark, language),
+})).filter((s) => s.points.length > 0);
+
+const maxSpeedup = Math.max(1, ...series.flatMap((s) => s.points.map((p) => p.speedup)));
+const yTop = Math.max(xMax, maxSpeedup);
+const yStep = (() => {
+  const target = yTop / 5;
+  const power = 10 ** Math.floor(Math.log10(Math.max(target, 1e-9)));
+  const candidates = [1, 2, 2.5, 5, 10];
+  const nice = candidates.find((c) => c * power >= target) ?? 10;
+  const step = nice * power;
+  return Math.max(step, 1) === step ? step : step;
+})();
+const yDomain = Math.ceil(yTop / yStep) * yStep;
+const yTicks: number[] = [];
+for (let v = 0; v <= yDomain + 1e-9; v += yStep) yTicks.push(Math.round(v * 1000) / 1000);
+
+const xPos = (threads: number) => margin.left + ((threads - 1) / Math.max(1, xMax - 1)) * plotW;
+const yPos = (value: number) => margin.top + plotH - (value / yDomain) * plotH;
+const fmtTick = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+const idealStart = { x: xPos(1), y: yPos(1) };
+const idealEnd = { x: xPos(xMax), y: yPos(Math.min(xMax, yDomain)) };
+
+const aria = `${benchmark} thread scaling: ${series
+  .map((s) => {
+    const peak = s.points[s.points.length - 1];
+    return `${s.info.name} ${peak.speedup.toFixed(2)} times at ${peak.threads} threads`;
+  })
+  .join("; ")}`;
+---
+
+<div class="scaling-chart">
+  {
+    series.length === 0 ? (
+      <p class="muted">No successful scaling cells for this benchmark.</p>
+    ) : (
+      <div class="chart-scroll">
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria}>
+          <title>{`${benchmark} thread scaling`}</title>
+          <desc>
+            Median wall-time speedup relative to one worker, plotted against worker threads for C, C++, Rust and
+            Blood. A dashed diagonal shows linear ideal scaling.
+          </desc>
+
+          {yTicks.map((tick) => (
+            <g>
+              <line
+                x1={margin.left}
+                x2={W - margin.right}
+                y1={yPos(tick)}
+                y2={yPos(tick)}
+                stroke="var(--rule)"
+                stroke-width={tick === 0 ? 1 : 0.75}
+              />
+              <text
+                x={margin.left - 9}
+                y={yPos(tick) + 3.5}
+                text-anchor="end"
+                style="font-family: var(--mono); font-size: 10px; fill: var(--ink-3)"
+              >
+                {fmtTick(tick)}×
+              </text>
+            </g>
+          ))}
+
+          {xTicks.map((tick) => (
+            <g>
+              <line
+                x1={xPos(tick)}
+                x2={xPos(tick)}
+                y1={margin.top}
+                y2={margin.top + plotH}
+                stroke="var(--rule-soft)"
+                stroke-width="0.75"
+              />
+              <text
+                x={xPos(tick)}
+                y={H - margin.bottom + 18}
+                text-anchor="middle"
+                style="font-family: var(--mono); font-size: 10px; fill: var(--ink-3)"
+              >
+                {tick}
+              </text>
+            </g>
+          ))}
+
+          <text
+            x={margin.left - 9}
+            y={margin.top - 6}
+            text-anchor="end"
+            style="font-family: var(--mono); font-size: 9.5px; letter-spacing: .04em; fill: var(--ink-3)"
+          >
+            SPEEDUP
+          </text>
+          <text
+            x={margin.left + plotW / 2}
+            y={H - 5}
+            text-anchor="middle"
+            style="font-family: var(--mono); font-size: 9.5px; letter-spacing: .04em; fill: var(--ink-3)"
+          >
+            WORKER THREADS
+          </text>
+
+          <line
+            x1={idealStart.x}
+            y1={idealStart.y}
+            x2={idealEnd.x}
+            y2={idealEnd.y}
+            stroke="var(--ink-4)"
+            stroke-width="1.25"
+            stroke-dasharray="4 5"
+          />
+
+          {series.map((s) => (
+            <g>
+              <polyline
+                points={s.points.map((p) => `${xPos(p.threads).toFixed(1)},${yPos(p.speedup).toFixed(1)}`).join(" ")}
+                fill="none"
+                stroke={s.info.color}
+                stroke-width="2.4"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+              {s.points.map((p) => (
+                <circle
+                  cx={xPos(p.threads)}
+                  cy={yPos(p.speedup)}
+                  r={p.threads === xMax ? 4.4 : 3.4}
+                  fill="var(--surface)"
+                  stroke={s.info.color}
+                  stroke-width="2.1"
+                >
+                  <title>{`${s.info.name}, ${p.threads} threads: ${p.speedup.toFixed(2)}× (${(p.ns / 1e6).toFixed(1)} ms)`}</title>
+                </circle>
+              ))}
+            </g>
+          ))}
+        </svg>
+      </div>
+    )
+  }
+  {
+    series.length > 0 && (
+      <div class="chart-legend" aria-hidden="true">
+        {series.map((s) => (
+          <span class:list={["legend-item", `lang-${s.language}`]}>
+            <span class="lang-square" />
+            {s.info.name}
+          </span>
+        ))}
+        <span class="legend-item" style="color: var(--ink-3); font-weight: 500">Dashed: linear ideal</span>
+      </div>
+    )
+  }
+</div>

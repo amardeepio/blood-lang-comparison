@@ -1,0 +1,179 @@
+namespace bench_nbody
+
+const FNV_OFFSET: u64 = 14695981039346656037u64
+const FNV_PRIME: u64 = 1099511628211u64
+const STEPS: u64 = 1000000u64
+const DT: f64 = 0.01
+const PI: f64 = 3.141592653589793
+const SOLAR_MASS: f64 = 4.0 * PI * PI
+const DAYS_PER_YEAR: f64 = 365.24
+
+@derive(Copy)
+struct System {
+    x: [f64; 5],
+    y: [f64; 5],
+    z: [f64; 5],
+    vx: [f64; 5],
+    vy: [f64; 5],
+    vz: [f64; 5],
+    mass: [f64; 5],
+}
+
+fn initial_system() -> System {
+    let s = System {
+        x: [0.0, 4.84143144246472090e+00, 8.34336671824457987e+00, 1.28943695621391310e+01, 1.53796971148509165e+01],
+        y: [0.0, -1.16032004402742839e+00, 4.12479856412430479e+00, -1.51111514016986312e+01, -2.59193146099879641e+01],
+        z: [0.0, -1.03622044471123109e-01, -4.03523417114321381e-01, -2.23307578892655734e-01, 1.79258772950371181e-01],
+        vx: [0.0, 1.66007664274403694e-03 * DAYS_PER_YEAR, -2.76742510726862411e-03 * DAYS_PER_YEAR, 2.96460137564761618e-03 * DAYS_PER_YEAR, 2.68067772490389322e-03 * DAYS_PER_YEAR],
+        vy: [0.0, 7.69901118419740425e-03 * DAYS_PER_YEAR, 4.99852801234917238e-03 * DAYS_PER_YEAR, 2.37847173959480950e-03 * DAYS_PER_YEAR, 1.62824170038242295e-03 * DAYS_PER_YEAR],
+        vz: [0.0, -6.90460016972063023e-05 * DAYS_PER_YEAR, 2.30417297573763929e-05 * DAYS_PER_YEAR, -2.96589568540237556e-05 * DAYS_PER_YEAR, -9.51592254519715870e-05 * DAYS_PER_YEAR],
+        mass: [SOLAR_MASS, 9.54791938424326609e-04 * SOLAR_MASS, 2.85885980666130812e-04 * SOLAR_MASS, 4.36624404335156298e-05 * SOLAR_MASS, 5.15138902046611451e-05 * SOLAR_MASS],
+    }
+    let px: f64 = 0.0
+    let py: f64 = 0.0
+    let pz: f64 = 0.0
+    for i in 0..5u64 {
+        px += s.vx[i] * s.mass[i]
+        py += s.vy[i] * s.mass[i]
+        pz += s.vz[i] * s.mass[i]
+    }
+    s.vx[0] = -px / SOLAR_MASS
+    s.vy[0] = -py / SOLAR_MASS
+    s.vz[0] = -pz / SOLAR_MASS
+    s
+}
+
+fn advance(mut s: System) {
+    let x = s.x
+    let y = s.y
+    let z = s.z
+    let vx = s.vx
+    let vy = s.vy
+    let vz = s.vz
+    let mass = s.mass
+    for _step in 0..STEPS {
+        for i in 0..5u64 {
+            let xi = x[i]
+            let yi = y[i]
+            let zi = z[i]
+            let mi = mass[i]
+            for j in (i + 1u64)..5u64 {
+                let dx = xi - x[j]
+                let dy = yi - y[j]
+                let dz = zi - z[j]
+                let dsquared = dx * dx + dy * dy + dz * dz
+                let distance = dsquared.sqrt()
+                let mag = DT / (dsquared * distance)
+                let mjm = mass[j] * mag
+                let mim = mi * mag
+                vx[i] -= dx * mjm
+                vy[i] -= dy * mjm
+                vz[i] -= dz * mjm
+                vx[j] += dx * mim
+                vy[j] += dy * mim
+                vz[j] += dz * mim
+            }
+        }
+        for i in 0..5u64 {
+            x[i] += DT * vx[i]
+            y[i] += DT * vy[i]
+            z[i] += DT * vz[i]
+        }
+    }
+    s.x = x
+    s.y = y
+    s.z = z
+    s.vx = vx
+    s.vy = vy
+    s.vz = vz
+}
+
+fn run_once(mut systems: [System], init: System, size: u64, threads: u64) needs { std.tasks.Tasks } {
+    if threads <= 1u64 {
+        for i in 0..size {
+            systems[i] = init
+            advance(mut systems[i])
+        }
+    } else {
+        std.tasks.par_for_chunks_mut(mut systems, 1u64, { _chunk: u64, mut part: [System] =>
+            for local in 0..part.len() {
+                part[local] = init
+                advance(mut part[local])
+            }
+        })
+    }
+}
+
+@overflow(wrap)
+fn hash_double(h0: u64, v: f64) -> u64 {
+    let h = h0 ^ std.f64.to_bits(v)
+    h * FNV_PRIME
+}
+
+@overflow(wrap)
+fn checksum(systems: [System], size: u64) -> u64 {
+    let total: u64 = 0u64
+    for k in 0..size {
+        let s = systems[k]
+        let h: u64 = FNV_OFFSET
+        for i in 0..5u64 { h = hash_double(h, s.x[i]) }
+        for i in 0..5u64 { h = hash_double(h, s.y[i]) }
+        for i in 0..5u64 { h = hash_double(h, s.z[i]) }
+        for i in 0..5u64 { h = hash_double(h, s.vx[i]) }
+        for i in 0..5u64 { h = hash_double(h, s.vy[i]) }
+        for i in 0..5u64 { h = hash_double(h, s.vz[i]) }
+        total += h
+    }
+    total
+}
+
+fn arg_u64(i: u64, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.arg(i) {
+        .Some(s) => std.num.parse_u64(s) ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let threads = arg_u64(0u64, 1u64)
+        let size = arg_u64(1u64, 32u64)
+        let warmup = arg_u64(2u64, 1u64)
+        let samples = arg_u64(3u64, 1u64)
+        let init = initial_system()
+        let systems: Vec<System> = Vec.filled<System>(size, init)
+        let w: u64 = 0u64
+        while w < warmup {
+            run_once(mut systems, init, size, threads)
+            w += 1u64
+        }
+        let times: Vec<u64> = Vec.with_capacity<u64>(samples)
+        let s: u64 = 0u64
+        while s < samples {
+            let t0 = std.perf.now_ns()
+            run_once(mut systems, init, size, threads)
+            let t1 = std.perf.now_ns()
+            times.push(t1 - t0)
+            s += 1u64
+        }
+        let sum = checksum(systems, size)
+        let text: str = "{\"checksum\":\""
+        std.text.push_u64(mut text, sum)
+        text.push("\",\"samples_ns\":[")
+        for i in 0..samples {
+            if i > 0u64 { text.push(",") }
+            std.text.push_u64(mut text, times[i])
+        }
+        text.push("],\"threads\":")
+        std.text.push_u64(mut text, threads)
+        text.push(",\"size\":")
+        std.text.push_u64(mut text, size)
+        text.push("}\n")
+        try {
+            std.sys.Stdio.write_out(text)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}

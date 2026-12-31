@@ -1,0 +1,246 @@
+---
+import type { BenchmarkId, LanguageId } from "@bench/core";
+import { LANGUAGE_INFO, LANGUAGE_ORDER } from "@bench/core";
+import {
+  cellFor,
+  formatMs,
+  formatNumber,
+  formatRatio,
+  niceCeil,
+  relativeDomain,
+  relativeTicks,
+  throughputFor,
+} from "../lib/data.ts";
+
+interface Props {
+  benchmark: BenchmarkId;
+  threads: number;
+  metric: "relative" | "time" | "throughput";
+  wide?: boolean;
+}
+
+const { benchmark, threads, metric, wide = false } = Astro.props;
+
+interface Row {
+  language: LanguageId;
+  name: string;
+  colorClass: string;
+  failed: boolean;
+  error?: string;
+  fastest: boolean;
+  barPct?: number;
+  ciLeftPct?: number;
+  ciWidthPct?: number;
+  medianLeftPct?: number;
+  value: string;
+  sub?: string;
+}
+
+interface Tick {
+  label: string;
+  leftPct: number;
+}
+
+const orders: { language: LanguageId; cell: ReturnType<typeof cellFor> }[] = [];
+for (const language of LANGUAGE_ORDER) {
+  const cell = cellFor(benchmark, language, threads);
+  if (cell) orders.push({ language, cell });
+}
+const ok = orders.filter(
+  (o) => o.cell && o.cell.status === "ok" && o.cell.summary,
+) as { language: LanguageId; cell: NonNullable<ReturnType<typeof cellFor>> }[];
+const fastestNs = ok.length > 0 ? Math.min(...ok.map((o) => o.cell.summary!.medianNs)) : 0;
+const size = orders[0]?.cell?.size ?? 0;
+
+let rows: Row[] = [];
+let ticks: Tick[] = [];
+let caption = "";
+
+if (metric === "relative") {
+  const rowsRaw = ok.map(({ language, cell }) => {
+    const s = cell.summary!;
+    return {
+      language,
+      medianRatio: s.medianNs / fastestNs,
+      lowRatio: s.ciLowNs / fastestNs,
+      highRatio: s.ciHighNs / fastestNs,
+      fastest: Math.abs(s.medianNs - fastestNs) < 0.0001,
+    };
+  });
+  const maxRatio = Math.max(2, ...rowsRaw.map((r) => r.highRatio));
+  const domain = relativeDomain(maxRatio);
+  const scale = (ratio: number) => Math.max(0, Math.log(Math.max(1, ratio)) / Math.log(domain));
+  rows = orders.map(({ language, cell }) => {
+    const base = {
+      language,
+      name: LANGUAGE_INFO[language].name,
+      colorClass: `lang-${language}`,
+      failed: !cell || cell.status !== "ok" || !cell.summary,
+      error: cell?.error,
+      fastest: false,
+      value: "failed",
+      sub: undefined as string | undefined,
+    };
+    if (base.failed) return base;
+    const raw = rowsRaw.find((r) => r.language === language)!;
+    const low = Math.max(1, raw.lowRatio);
+    const high = Math.max(low, raw.highRatio);
+    return {
+      ...base,
+      error: undefined,
+      fastest: raw.fastest,
+      barPct: scale(raw.medianRatio) * 100,
+      medianLeftPct: scale(raw.medianRatio) * 100,
+      ciLeftPct: scale(low) * 100,
+      ciWidthPct: Math.max(0, (scale(high) - scale(low)) * 100),
+      value: formatRatio(raw.medianRatio),
+      sub: raw.fastest ? "fastest" : undefined,
+    };
+  });
+  ticks = relativeTicks(domain).map((t) => ({
+    label: `${t}×`,
+    leftPct: (Math.log(t) / Math.log(domain)) * 100,
+  }));
+  caption = "× slower than fastest · log scale · lower is better";
+} else if (metric === "time") {
+  const domain = niceCeil(Math.max(1, ...ok.map((o) => o.cell.summary!.ciHighNs)) * 1.02);
+  rows = orders.map(({ language, cell }) => {
+    const base = {
+      language,
+      name: LANGUAGE_INFO[language].name,
+      colorClass: `lang-${language}`,
+      failed: !cell || cell.status !== "ok" || !cell.summary,
+      error: cell?.error,
+      fastest: false,
+      value: "failed",
+      sub: undefined as string | undefined,
+    };
+    if (base.failed) return base;
+    const s = cell!.summary!;
+    const isFastest = Math.abs(s.medianNs - fastestNs) < 0.0001;
+    return {
+      ...base,
+      error: undefined,
+      fastest: isFastest,
+      barPct: (s.medianNs / domain) * 100,
+      medianLeftPct: (s.medianNs / domain) * 100,
+      ciLeftPct: (s.ciLowNs / domain) * 100,
+      ciWidthPct: Math.max(0, ((s.ciHighNs - s.ciLowNs) / domain) * 100),
+      value: formatMs(s.medianNs),
+      sub: isFastest ? "fastest" : undefined,
+    };
+  });
+  ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ label: formatMs(domain * f), leftPct: f * 100 }));
+  caption = "Median wall time · linear scale · lower is better";
+} else {
+  const work = ok.map(({ cell }) => {
+    const s = cell.summary!;
+    const t = throughputFor(benchmark, s.medianNs, cell.size);
+    const lo = throughputFor(benchmark, s.ciHighNs, cell.size).value;
+    const hi = throughputFor(benchmark, s.ciLowNs, cell.size).value;
+    return { language: cell.language, median: t, low: lo, high: hi };
+  });
+  const domain = niceCeil(Math.max(1, ...work.map((w) => w.high)));
+  const fastValue = Math.max(...work.map((w) => w.median.value));
+  rows = orders.map(({ language, cell }) => {
+    const base = {
+      language,
+      name: LANGUAGE_INFO[language].name,
+      colorClass: `lang-${language}`,
+      failed: !cell || cell.status !== "ok" || !cell.summary,
+      error: cell?.error,
+      fastest: false,
+      value: "failed",
+      sub: undefined as string | undefined,
+    };
+    if (base.failed) return base;
+    const w = work.find((x) => x.language === language)!;
+    const isFastest = Math.abs(w.median.value - fastValue) < 0.000001;
+    return {
+      ...base,
+      error: undefined,
+      fastest: isFastest,
+      barPct: (w.median.value / domain) * 100,
+      medianLeftPct: (w.median.value / domain) * 100,
+      ciLeftPct: (w.low / domain) * 100,
+      ciWidthPct: Math.max(0, ((w.high - w.low) / domain) * 100),
+      value: `${formatNumber(w.median.value)} ${w.median.shortUnit}`,
+      sub: isFastest ? "fastest" : undefined,
+    };
+  });
+  ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ label: formatNumber(domain * f), leftPct: f * 100 }));
+  caption = `Work rate · ${throughputFor(benchmark, 1, size).unit} · higher is better`;
+}
+
+const summaryLabel = `${LANGUAGE_INFO.c.name} etc., ${rows
+  .filter((r) => !r.failed)
+  .map((r) => `${r.name} ${r.value}`)
+  .join(", ")}`;
+
+const chartClass = wide ? "bar-chart bar-chart--wide" : "bar-chart";
+const lastTick = ticks[ticks.length - 1];
+---
+
+<div
+  class={chartClass}
+  role="img"
+  aria-label={`${benchmark}, ${threads} worker${threads === 1 ? "" : "s"}, ${metric}: ${summaryLabel}`}
+>
+  <div class="bars">
+    {
+      rows.map((row, index) => (
+        <div class:list={["bar-row", { "bar-row--failed": row.failed, "is-fastest": row.fastest }]}>
+          <span class:list={["bar-lang", row.colorClass]}>
+            <span class="lang-square" aria-hidden="true" />
+            {row.name}
+          </span>
+          {row.failed ? (
+            <>
+              <span class="bar-track" aria-hidden="true" />
+              <span class="bar-value" style="color: var(--bad)">failed</span>
+            </>
+          ) : (
+            <>
+              <span class="bar-track">
+                <span
+                  class:list={["bar-fill", row.colorClass]}
+                  style={`--bar-w:${row.barPct?.toFixed(3)}%;--i:${index}`}
+                />
+                <span
+                  class="bar-ci"
+                  style={`--ci-left:${row.ciLeftPct?.toFixed(3)}%;--ci-width:${Math.max(row.ciWidthPct ?? 0, 0.35).toFixed(3)}%`}
+                />
+                <span class="bar-median" style={`--median-left:${row.medianLeftPct?.toFixed(3)}%`} />
+              </span>
+              <span class="bar-value">
+                {row.value}
+                {row.sub && <small>{row.sub}</small>}
+              </span>
+            </>
+          )}
+        </div>
+      ))
+    }
+  </div>
+  <div class="bar-axis" aria-hidden="true">
+    <div class="bar-axis-track">
+      {
+        ticks.map((tick, i) => (
+          <span
+            class:list={[
+              "axis-tick",
+              { "axis-tick--first": i === 0, "axis-tick--last": i === ticks.length - 1 && lastTick.leftPct > 80 },
+            ]}
+            style={`--tick-left:${tick.leftPct.toFixed(3)}%`}
+          >
+            {tick.label}
+          </span>
+        ))
+      }
+    </div>
+  </div>
+  <div class="bar-caption">
+    <span>{caption}</span>
+    <span><strong>Bars</strong> median · <strong>whisker</strong> 95% bootstrap CI</span>
+  </div>
+</div>

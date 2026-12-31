@@ -1,0 +1,6 @@
+Package {
+    name: "prime_factor_blood"
+    src: "."
+    entry: "bench_prime_factor.main"
+    deps: []
+}

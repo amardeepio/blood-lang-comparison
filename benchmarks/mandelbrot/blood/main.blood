@@ -1,0 +1,116 @@
+namespace bench_mandelbrot
+
+const FNV_OFFSET: u64 = 14695981039346656037u64
+const FNV_PRIME: u64 = 1099511628211u64
+const MAX_ITER: u64 = 2000u64
+const ROW_CHUNK: u64 = 8u64
+
+fn mandel_rows(mut out: [u32], n: u64, row0: u64, rows: u64) {
+    let denom = n - 1u64
+    if n == 1u64 { denom = 1u64 }
+    let scale = 3.0 / denom.to_f64()
+    for local in 0..rows {
+        let y = row0 + local
+        let ci = y.to_f64() * scale - 1.5
+        let base = local * n
+        for x in 0..n {
+            let cr = x.to_f64() * scale - 2.0
+            let zr: f64 = 0.0
+            let zi: f64 = 0.0
+            let iter: u64 = 0u64
+            let escaped: bool = false
+            while iter < MAX_ITER {
+                let zr2 = zr * zr
+                let zi2 = zi * zi
+                if zr2 + zi2 > 4.0 {
+                    escaped = true
+                    break
+                }
+                let next_zr = zr2 - zi2 + cr
+                let next_zi = 2.0 * zr * zi + ci
+                zr = next_zr
+                zi = next_zi
+                iter += 1u64
+            }
+            let _ = escaped
+            out[base + x] = iter.to_u32()
+        }
+    }
+}
+
+fn run_once(mut out: [u32], n: u64, threads: u64) needs { std.tasks.Tasks } {
+    if threads <= 1u64 {
+        mandel_rows(mut out, n, 0u64, n)
+    } else {
+        std.tasks.par_for_chunks_mut(mut out, ROW_CHUNK * n, { chunk: u64, mut part: [u32] =>
+            let rows = part.len() / n
+            mandel_rows(mut part, n, chunk * ROW_CHUNK, rows)
+        })
+    }
+}
+
+@overflow(wrap)
+fn checksum(out: [u32], n: u64) -> u64 {
+    let total: u64 = 0u64
+    for y in 0..n {
+        let h: u64 = FNV_OFFSET
+        let base = y * n
+        for x in 0..n {
+            h ^= out[base + x].to_u64()
+            h *= FNV_PRIME
+        }
+        total += h
+    }
+    total
+}
+
+fn arg_u64(i: u64, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.arg(i) {
+        .Some(s) => std.num.parse_u64(s) ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let threads = arg_u64(0u64, 1u64)
+        let n = arg_u64(1u64, 768u64)
+        let warmup = arg_u64(2u64, 1u64)
+        let samples = arg_u64(3u64, 1u64)
+        let cells = n * n
+        let out: Vec<u32> = Vec.filled<u32>(cells, 0u32)
+        let w: u64 = 0u64
+        while w < warmup {
+            run_once(mut out, n, threads)
+            w += 1u64
+        }
+        let times: Vec<u64> = Vec.with_capacity<u64>(samples)
+        let s: u64 = 0u64
+        while s < samples {
+            let t0 = std.perf.now_ns()
+            run_once(mut out, n, threads)
+            let t1 = std.perf.now_ns()
+            times.push(t1 - t0)
+            s += 1u64
+        }
+        let sum = checksum(out, n)
+        let text: str = "{\"checksum\":\""
+        std.text.push_u64(mut text, sum)
+        text.push("\",\"samples_ns\":[")
+        for i in 0..samples {
+            if i > 0u64 { text.push(",") }
+            std.text.push_u64(mut text, times[i])
+        }
+        text.push("],\"threads\":")
+        std.text.push_u64(mut text, threads)
+        text.push(",\"size\":")
+        std.text.push_u64(mut text, n)
+        text.push("}\n")
+        try {
+            std.sys.Stdio.write_out(text)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}

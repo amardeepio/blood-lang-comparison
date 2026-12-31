@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 300" width="1280" height="300" role="img" aria-label="bench/lab — Five kernels. Four compilers. Same silicon.">
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#0e1923" stroke-opacity=".05"/>
+    </pattern>
+    <pattern id="grid-big" width="120" height="120" patternUnits="userSpaceOnUse">
+      <path d="M120 0H0V120" fill="none" stroke="#0e1923" stroke-opacity=".08"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="300" fill="#edf2f6"/>
+  <rect width="1280" height="300" fill="url(#grid)"/>
+  <rect width="1280" height="300" fill="url(#grid-big)"/>
+  <rect width="1280" height="6" fill="#0b6157"/>
+
+  <g transform="translate(64 42)">
+    <rect x="0" y="12" width="6" height="12" fill="#1a56c4"/>
+    <rect x="8" y="7" width="6" height="17" fill="#5b2fbf"/>
+    <rect x="16" y="3" width="6" height="21" fill="#b84312"/>
+    <rect x="24" y="0" width="6" height="24" fill="#a81034"/>
+    <text x="42" y="19" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="24" font-weight="800" letter-spacing="-0.6" fill="#0e1923">bench<tspan fill="#0b6157">/</tspan>lab</text>
+  </g>
+
+  <text x="64" y="146" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="46" font-weight="760" letter-spacing="-1.4" fill="#0e1923">Five kernels. Four compilers.</text>
+  <text x="64" y="208" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="62" font-weight="840" letter-spacing="-2" fill="#0b6157">Same silicon.</text>
+  <text x="64" y="250" font-family="Archivo, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="500" fill="#263847">Blood vs C, C++, Rust — checksum-gated benchmarks on one Apple M4.</text>
+  <text x="64" y="282" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#526476">BUN 1.5 · ASTRO · FIVE KERNELS · 1–10 CORES</text>
+
+  <g>
+    <rect x="900" y="48" width="316" height="212" fill="#fbfcfd" stroke="#0e1923" stroke-width="1.5"/>
+    <path d="M900 82H1216" stroke="#0e1923" stroke-width="1"/>
+    <text x="914" y="69" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.4" fill="#526476">THE SCOREBOARD</text>
+    <text x="1202" y="69" text-anchor="end" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1" fill="#738595">10 WORKERS</text>
+
+    <g font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600" fill="#0e1923">
+      <text x="914" y="112">C</text>
+      <text x="914" y="145">C++</text>
+      <text x="914" y="178">Rust</text>
+      <text x="914" y="211">Blood</text>
+    </g>
+
+    <g>
+      <rect x="962" y="102" width="236" height="12" fill="#e3eaf0"/>
+      <rect x="962" y="102" width="178" height="12" fill="#1a56c4"/>
+      <rect x="1068" y="102" width="2" height="12" fill="#0e1923"/>
+
+      <rect x="962" y="135" width="236" height="12" fill="#e3eaf0"/>
+      <rect x="962" y="135" width="172" height="12" fill="#5b2fbf"/>
+      <rect x="1064" y="135" width="2" height="12" fill="#0e1923"/>
+
+      <rect x="962" y="168" width="236" height="12" fill="#e3eaf0"/>
+      <rect x="962" y="168" width="134" height="12" fill="#b84312"/>
+      <rect x="1026" y="168" width="2" height="12" fill="#0e1923"/>
+
+      <rect x="962" y="201" width="236" height="12" fill="#e3eaf0"/>
+      <rect x="962" y="201" width="126" height="12" fill="#a81034"/>
+      <rect x="1018" y="201" width="2" height="12" fill="#0e1923"/>
+    </g>
+
+    <path d="M914 230H1202" stroke="#c6d2dc" stroke-width="1"/>
+    <text x="914" y="247" font-family="'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" letter-spacing="0.8" fill="#526476">CHECKSUM GATE: BIT-IDENTICAL OUTPUT</text>
+  </g>
+</svg>

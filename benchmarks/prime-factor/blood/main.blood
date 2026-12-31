@@ -1,0 +1,129 @@
+namespace bench_prime_factor
+
+const FNV_OFFSET: u64 = 14695981039346656037u64
+const FNV_PRIME: u64 = 1099511628211u64
+const NUM_BASE: u64 = 100000000000u64
+const NUM_SPAN: u64 = 899999999999u64
+const CHUNK: u64 = 8u64
+
+@overflow(wrap)
+fn mix64(z0: u64) -> u64 {
+    let z = z0 + 0x9e3779b97f4a7c15u64
+    z = (z ^ (z >> 30u64)) * 0xbf58476d1ce4e5b9u64
+    z = (z ^ (z >> 27u64)) * 0x94d049bb133111ebu64
+    z ^ (z >> 31u64)
+}
+
+@overflow(wrap)
+fn number_at(index: u64) -> u64 {
+    let r = mix64(index ^ 0x243f6a8885a308d3u64)
+    (NUM_BASE + (r % NUM_SPAN)) | 1u64
+}
+
+@overflow(wrap)
+fn hash_factor(h0: u64, factor: u64) -> u64 {
+    let h = h0 ^ factor
+    h * FNV_PRIME
+}
+
+@overflow(wrap)
+fn factor_hash(n0: u64) -> u64 {
+    let n = n0
+    let h = FNV_OFFSET
+    while (n & 1u64) == 0u64 {
+        h = hash_factor(h, 2u64)
+        n >>= 1u64
+    }
+    while n % 3u64 == 0u64 {
+        h = hash_factor(h, 3u64)
+        n /= 3u64
+    }
+    let d: u64 = 5u64
+    let step: u64 = 2u64
+    while d * d <= n {
+        while n % d == 0u64 {
+            h = hash_factor(h, d)
+            n /= d
+        }
+        d += step
+        step = 6u64 - step
+    }
+    if n > 1u64 {
+        h = hash_factor(h, n)
+    }
+    h
+}
+
+fn run_once(mut hashes: [u64], size: u64, threads: u64) needs { std.tasks.Tasks } {
+    if threads <= 1u64 {
+        for i in 0..size {
+            hashes[i] = factor_hash(number_at(i))
+        }
+    } else {
+        std.tasks.par_for_chunks_mut(mut hashes, CHUNK, { chunk: u64, mut part: [u64] =>
+            let base = chunk * CHUNK
+            for local in 0..part.len() {
+                part[local] = factor_hash(number_at(base + local))
+            }
+        })
+    }
+}
+
+@overflow(wrap)
+fn checksum(hashes: [u64], size: u64) -> u64 {
+    let total: u64 = 0u64
+    for i in 0..size {
+        total += hashes[i]
+    }
+    total
+}
+
+fn arg_u64(i: u64, fallback: u64) -> u64 needs { std.sys.Env } {
+    match std.sys.Env.arg(i) {
+        .Some(s) => std.num.parse_u64(s) ?? fallback,
+        .None => fallback,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.tasks.PoolTasks } {
+        let threads = arg_u64(0u64, 1u64)
+        let size = arg_u64(1u64, 2048u64)
+        let warmup = arg_u64(2u64, 1u64)
+        let samples = arg_u64(3u64, 1u64)
+        let hashes: Vec<u64> = Vec.filled<u64>(size, 0u64)
+        let w: u64 = 0u64
+        while w < warmup {
+            run_once(mut hashes, size, threads)
+            w += 1u64
+        }
+        let times: Vec<u64> = Vec.with_capacity<u64>(samples)
+        let s: u64 = 0u64
+        while s < samples {
+            let t0 = std.perf.now_ns()
+            run_once(mut hashes, size, threads)
+            let t1 = std.perf.now_ns()
+            times.push(t1 - t0)
+            s += 1u64
+        }
+        let sum = checksum(hashes, size)
+        let text: str = "{\"checksum\":\""
+        std.text.push_u64(mut text, sum)
+        text.push("\",\"samples_ns\":[")
+        for i in 0..samples {
+            if i > 0u64 { text.push(",") }
+            std.text.push_u64(mut text, times[i])
+        }
+        text.push("],\"threads\":")
+        std.text.push_u64(mut text, threads)
+        text.push(",\"size\":")
+        std.text.push_u64(mut text, size)
+        text.push("}\n")
+        try {
+            std.sys.Stdio.write_out(text)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}

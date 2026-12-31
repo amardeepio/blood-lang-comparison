@@ -1,0 +1,6 @@
+Package {
+    name: "nbody_blood"
+    src: "."
+    entry: "bench_nbody.main"
+    deps: []
+}
